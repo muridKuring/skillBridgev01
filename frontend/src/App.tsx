@@ -1,5 +1,10 @@
+
 import LandingPage from "./pages/public/LandingPage";
 
 export default function App() {
-  return <LandingPage />;
+    return (
+        <div className="grid-background">
+            <LandingPage />
+        </div>
+    );
 }

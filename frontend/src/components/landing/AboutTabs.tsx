@@ -53,7 +53,7 @@ export default function AboutTabs() {
     };
 
     return (
-        <section id="tentang-kami" className="about container" aria-label="Tentang SkillBridge">
+        <section id="tentang-kami" className="about grid-background container" aria-label="Tentang SkillBridge">
             <div className="about-grid">
                 <div className="about-card">
                     <p
