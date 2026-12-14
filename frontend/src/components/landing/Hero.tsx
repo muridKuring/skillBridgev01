@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Link } from "react-router-dom";
 import { ArrowRight } from "./icons";
 
 type Deco = {
@@ -61,10 +62,10 @@ export default function Hero() {
                         Isi profil skill, lalu biarkan AI Agent meriset pasar dan menyusun paket layanan. Kamu yang
                         menyetujui sebelum Agent bertindak.
                     </p>
-                    <a href="/daftar" className="btn btn-red">
+                    <Link to="/daftar" className="btn btn-red">
                         Mulai Sekarang
                         <ArrowRight />
-                    </a>
+                    </Link>
                 </div>
 
                 <div className="hero-art">

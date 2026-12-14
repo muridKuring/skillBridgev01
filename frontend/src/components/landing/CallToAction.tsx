@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { ArrowRight } from "./icons";
 
 export default function CallToAction() {
@@ -12,10 +13,10 @@ export default function CallToAction() {
                         </h2>
                         <p className="cta-text">Susun layanan yang siap ditawarkan, dengan panduan dari SkillBridge.</p>
                     </div>
-                    <a href="/daftar" className="btn btn-cream">
+                    <Link to="/daftar" className="btn btn-cream">
                         Daftar
                         <ArrowRight size={28} />
-                    </a>
+                    </Link>
                 </div>
                 <div className="cta-foot eyebrow">SKILL / RISET / APPROVAL</div>
             </div>

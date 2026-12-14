@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { LogoMark } from "./icons";
 
 const links = [
@@ -111,9 +112,9 @@ export default function Navbar() {
                     </ul>
                 </nav>
 
-                <a href="/daftar" className="nav-cta">
+                <Link to="/daftar" className="nav-cta">
                     Daftar
-                </a>
+                </Link>
 
                 <button
                     type="button"
@@ -140,9 +141,9 @@ export default function Navbar() {
                             {link.label}
                         </a>
                     ))}
-                    <a href="/daftar" className="nav-menu-cta">
+                    <Link to="/daftar" className="nav-menu-cta">
                         Daftar
-                    </a>
+                    </Link>
                 </div>
             </div>
         </header>
