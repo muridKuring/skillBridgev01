@@ -14,7 +14,6 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [educationStatus, setEducationStatus] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [agreed, setAgreed] = useState(false);
@@ -47,7 +46,6 @@ export default function RegisterPage() {
         fullName,
         email,
         educationStatus,
-        whatsapp,
         password,
       });
       setSuccessMsg('Pendaftaran berhasil! Mengarahkan ke halaman masuk...');
@@ -147,22 +145,6 @@ export default function RegisterPage() {
                 <path d="m1 1.5 5 5 5-5" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="reg-wa" className={LABEL}>
-              Nomor WhatsApp / Kontak
-            </label>
-            <input
-              id="reg-wa"
-              type="tel"
-              required
-              autoComplete="tel"
-              value={whatsapp}
-              onChange={(e) => setWhatsapp(e.target.value)}
-              placeholder="0812xxxxxxx"
-              className={INPUT}
-            />
           </div>
 
           <div>
