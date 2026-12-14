@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment variables (DILARANG KERAS masuk Git)
+.env
+.env.local
+.env.*.local
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Generated test/export artifacts
+coverage/
+tmp/

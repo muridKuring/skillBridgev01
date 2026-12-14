@@ -1,0 +1,22 @@
+{
+    "name": "@skillbridge/backend",
+    "version": "0.1.0",
+    "private": true,
+    "description": "SkillBridge REST API, Approval Guard, and External Services",
+    "type": "module",
+    "scripts": {
+        "dev": "node --watch src/server.js",
+        "start": "node src/server.js",
+        "test": "node --test tests/**/*.test.js"
+    },
+    "dependencies": {
+        "@skillbridge/ai-agent": "file:../ai-agent",
+        "@supabase/supabase-js": "^2.49.0",
+        "cors": "^2.8.5",
+        "dotenv": "^16.4.7",
+        "express": "^4.21.2",
+        "helmet": "^8.0.0",
+        "pdfkit": "^0.16.0",
+        "zod": "^3.24.0"
+    }
+}
