@@ -1,0 +1,43 @@
+// backend/src/app.js
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { env } from './config/env.js';
+import { checkAgentHealth } from '@skillbridge/ai-agent';
+import authRoutes from './routes/authRoutes.js';
+import profileRoutes from './routes/profileRoutes.js';
+import skillRoutes from './routes/skillRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import { notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
+import { sendSuccess } from './utils/apiResponse.js';
+
+const app = express();
+
+// 1. Security & Body Parsing Middlewares
+app.use(helmet());
+app.use(cors({ origin: env.CORS_ORIGIN }));
+app.use(express.json({ limit: '1mb' }));
+
+// 2. Health Check Endpoint (Publik)
+app.get('/api/health', (_req, res) => {
+  return sendSuccess(res, {
+    data: {
+      service: 'skillbridge-backend',
+      environment: env.NODE_ENV,
+      agent: checkAgentHealth(),
+    },
+    message: 'Backend and AI Agent module are healthy',
+  });
+});
+
+// 3. Domain Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/profiles', profileRoutes);
+app.use('/api/skills', skillRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+
+// 4. 404 & Centralized Error Handler (WAJIB paling bawah)
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+export default app;
