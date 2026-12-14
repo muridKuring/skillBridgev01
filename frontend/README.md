@@ -17,59 +17,33 @@ If you are developing a production application, we recommend updating the config
 
 ```js
 export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+  # SkillBridge Frontend
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+  Frontend SkillBridge menggunakan React, TypeScript, Vite, dan Tailwind CSS.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+  ## Struktur sumber
 
-```
+  ```text
+  src/
+  ├── App.tsx                 # Komposisi aplikasi
+  ├── main.tsx                # Bootstrap React
+  ├── index.css               # Gaya global dan token desain
+  ├── components/
+  │   ├── layout/             # Kerangka dan navigasi area aplikasi
+  │   └── ui/                 # Komponen antarmuka yang dapat digunakan ulang
+  ├── pages/
+  │   ├── public/             # Halaman publik, termasuk landing page
+  │   └── app/                # Halaman area aplikasi
+  ├── services/               # Integrasi API dan data
+  └── assets/                 # Aset yang diimpor dari kode sumber
+  ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+  Komponen bagian landing page berada di `src/components/`, sedangkan halaman yang merangkainya berada di `src/pages/public/`. `App.tsx` menjadi titik komposisi tingkat aplikasi; `main.tsx` hanya menangani bootstrap dan stylesheet global.
 
+  ## Menjalankan proyek
+
+  - `npm run dev` — menjalankan server pengembangan.
+  - `npm run lint` — menjalankan ESLint.
+  - `npm run build` — memeriksa TypeScript lalu membuat build produksi.
+  - `npm run preview` — melihat hasil build produksi secara lokal.
 ```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
