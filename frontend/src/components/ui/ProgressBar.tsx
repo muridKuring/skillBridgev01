@@ -1,0 +1,1 @@
+export default function ProgressBar({value}:{value:number}){return <div className="h-3 overflow-hidden rounded-full border-2 border-slate-900 bg-white"><div className="h-full bg-[#0A84FF]" style={{width:`${Math.min(100,Math.max(0,value))}%`}}/></div>}

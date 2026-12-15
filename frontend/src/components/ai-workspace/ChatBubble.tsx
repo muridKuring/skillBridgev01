@@ -1,0 +1,1 @@
+export default function ChatBubble({role,text}:{role:'agent'|'user';text:string}){return <div className={`max-w-[85%] rounded-xl border-2 border-slate-900 p-3 ${role==='user'?'ml-auto bg-[#0A84FF]':'bg-white'}`}>{text}</div>}

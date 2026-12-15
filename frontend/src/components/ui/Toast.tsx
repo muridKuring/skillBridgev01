@@ -1,0 +1,1 @@
+export default function Toast({message}:{message:string}){return message?<div className="fixed bottom-5 right-5 rounded-xl border-2 border-slate-900 bg-[#FFD600] px-4 py-3 font-bold shadow-[3px_3px_0px_#0f172a]">{message}</div>:null}

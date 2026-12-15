@@ -4,7 +4,7 @@ import logoS from '../../assets/Logo_S.svg';
 import { useAuth } from '../../context/useAuth';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { Icon, type IconName } from '../ui/Icons';
-import { CARD } from '../ui/styles';
+import { CARD } from '../ui/Styles';
 
 const NAV: { to: string; label: string; icon: IconName; badge?: boolean }[] = [
   { to: '/dashboard', label: 'Dashboard', icon: 'home' },

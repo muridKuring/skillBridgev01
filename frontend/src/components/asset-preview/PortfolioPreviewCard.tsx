@@ -1,0 +1,1 @@
+export default function PortfolioPreviewCard(){return <div className="rounded-xl border-2 border-slate-900 p-4"><p className="font-extrabold">Portofolio</p><p className="mt-2 text-sm">Kumpulan hasil proyek dan studi kasus terbaik.</p></div>}

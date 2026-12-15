@@ -1,0 +1,1 @@
+import Input from '../ui/Input'; export default function SkillTagInput({skills}:{skills:string[]}){return <div><Input placeholder="Tambah skill"/><div className="mt-2 flex flex-wrap gap-2">{skills.map(s=><span key={s} className="rounded-full border-2 border-slate-900 bg-white px-2 py-1 text-xs font-bold">{s}</span>)}</div></div>}

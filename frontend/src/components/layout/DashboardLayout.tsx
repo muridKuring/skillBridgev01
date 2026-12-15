@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import Sidebar from './Sidebar';
+import Sidebar from './SideBar';
 import Topbar from './Topbar';
 
 const STORAGE_KEY = 'sb_sidebar_collapsed';

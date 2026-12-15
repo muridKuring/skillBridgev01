@@ -1,0 +1,1 @@
+import Slider from '../ui/Slider'; export default function PriceSimulator({value,onChange}:{value:number;onChange:(v:number)=>void}){return <div><p className="mb-2 text-sm font-bold">Simulasi harga: Rp{value.toLocaleString('id-ID')}</p><Slider min={100000} max={2000000} step={50000} value={value} onChange={e=>onChange(Number(e.target.value))}/></div>}

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import type { Stat } from '../../data/dashboardData';
 import { useCountUp } from '../../hooks/useCountUp';
 import { Icon } from '../ui/Icons';
-import { CARD, CARD_HOVER, riseStyle } from '../ui/styles';
+import { CARD, CARD_HOVER, riseStyle } from '../ui/Styles';
 
 function StatCard({ stat, index }: { stat: Stat; index: number }) {
   const value = useCountUp(stat.value);

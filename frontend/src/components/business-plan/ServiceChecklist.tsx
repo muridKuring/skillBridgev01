@@ -1,0 +1,1 @@
+import Checkbox from '../ui/Checkbox'; export default function ServiceChecklist({services}:{services:string[]}){return <div className="space-y-2">{services.map(s=><label key={s} className="flex items-center gap-2 text-sm"><Checkbox defaultChecked/>{s}</label>)}</div>}

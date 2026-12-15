@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { NOTIFICATIONS } from '../../data/dashboardData';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { Icon } from '../ui/Icons';
-import { CARD } from '../ui/styles';
+import { CARD } from '../ui/Styles';
 
 interface TopbarProps {
   title: string;

@@ -1,0 +1,2 @@
+import type { ApprovalItem } from '../../types'; import ApprovalActions from './ApprovalActions';
+export default function ApprovalCard({item,onApprove,onReject}:{item:ApprovalItem;onApprove:()=>void;onReject:()=>void}){return <article className="rounded-xl border-2 border-slate-900 p-4"><div className="mb-3"><p className="font-extrabold">{item.title}</p><p className="text-xs text-slate-600">{item.type} · {item.status}</p></div><ApprovalActions onApprove={onApprove} onReject={onReject}/></article>}

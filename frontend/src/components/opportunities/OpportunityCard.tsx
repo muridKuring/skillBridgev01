@@ -1,0 +1,2 @@
+import type { Opportunity } from '../../types';
+export default function OpportunityCard({item}:{item:Opportunity}){return <article className="rounded-xl border-2 border-slate-900 p-4"><div className="flex justify-between gap-3"><h3 className="font-extrabold">{item.title}</h3><span className="shrink-0 rounded-full border-2 border-slate-900 bg-[#0A84FF] px-2 text-xs font-bold">{item.match}% match</span></div><p className="mt-2 text-sm text-slate-600">{item.description}</p><p className="mt-3 font-bold">{item.price}</p></article>}

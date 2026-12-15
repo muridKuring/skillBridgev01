@@ -1,0 +1,1 @@
+export default function EmailPitchPreview(){return <div className="rounded-xl border-2 border-slate-900 bg-[#FAF6EE] p-4"><p className="font-bold">Subject: Solusi digital untuk bisnis Anda</p><p className="mt-2 text-sm">Halo, kami dapat membantu meningkatkan jangkauan bisnis dengan website promosi yang profesional.</p></div>}

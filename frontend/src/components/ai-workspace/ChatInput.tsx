@@ -1,0 +1,2 @@
+import { useState } from 'react'; import Button from '../ui/Button'; import Input from '../ui/Input';
+export default function ChatInput({onSend}:{onSend:(text:string)=>void}){const [text,setText]=useState('');return <form onSubmit={e=>{e.preventDefault();if(text.trim()){onSend(text.trim());setText('')}}} className="flex gap-2 border-t-2 border-slate-900 p-3"><Input value={text} onChange={e=>setText(e.target.value)} placeholder="Tulis pesan..."/><Button type="submit">Kirim</Button></form>}

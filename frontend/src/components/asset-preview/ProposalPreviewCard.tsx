@@ -1,0 +1,1 @@
+export default function ProposalPreviewCard(){return <div className="rounded-xl border-2 border-slate-900 p-4"><p className="font-extrabold">Proposal</p><p className="mt-2 text-sm">Lingkup, jadwal, dan estimasi layanan.</p></div>}

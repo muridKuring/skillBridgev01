@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { Workflow } from '../../data/dashboardData';
 import { Icon } from '../ui/Icons';
-import { CARD, riseStyle } from '../ui/styles';
+import { CARD, riseStyle } from '../ui/Styles';
 
 export default function WorkflowProgress({ workflow }: { workflow: Workflow }) {
   const { steps, current, note, cta } = workflow;

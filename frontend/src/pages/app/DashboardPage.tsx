@@ -2,11 +2,11 @@ import ActivityLog from '../../components/dashboard/ActivityLog';
 import HeroBanner from '../../components/dashboard/HeroBanner';
 import OpportunityList from '../../components/dashboard/OpportunityList';
 import StatsGrid from '../../components/dashboard/StatsGrid';
-import WorkflowProgress from '../../components/dashboard/WorkflowProgress';
+import WorkflowProgress from '../../components/dashboard/Workflowprogress';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { useAuth } from '../../context/useAuth';
 import { ACTIVITIES, OPPORTUNITIES, PENDING_APPROVALS, STATS, WORKFLOW } from '../../data/dashboardData';
-import { getGreeting } from '../../lib/greeting';
+import { getGreeting } from '../../lib/Greeting';
 
 export default function DashboardPage() {
   const { user } = useAuth();

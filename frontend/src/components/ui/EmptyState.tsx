@@ -1,0 +1,1 @@
+export default function EmptyState({title,message}:{title:string;message:string}){return <div className="rounded-xl border-2 border-dashed border-slate-400 p-8 text-center"><p className="font-extrabold">{title}</p><p className="mt-1 text-sm text-slate-600">{message}</p></div>}

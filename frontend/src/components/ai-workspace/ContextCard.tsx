@@ -1,0 +1,1 @@
+export default function ContextCard(){return <div className="rounded-xl border-2 border-slate-900 bg-[#FFF7CC] p-4"><p className="text-xs font-bold uppercase">Context</p><p className="mt-1 text-sm">Profil skill dan kebutuhan pasar aktif.</p></div>}

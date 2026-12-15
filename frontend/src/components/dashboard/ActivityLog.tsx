@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { Activity } from '../../data/dashboardData';
 import { Icon } from '../ui/Icons';
-import { CARD, riseStyle } from '../ui/styles';
+import { CARD, riseStyle } from '../ui/Styles';
 
 export default function ActivityLog({ activities }: { activities: Activity[] }) {
   const live = activities.some((a) => a.status === 'Diproses');

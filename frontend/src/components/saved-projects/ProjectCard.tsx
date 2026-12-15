@@ -1,0 +1,2 @@
+import type { Project } from '../../types'; import { formatDate } from '../../utils/formatDate';
+export default function ProjectCard({project}:{project:Project}){return <article className="rounded-xl border-2 border-slate-900 p-4"><p className="font-extrabold">{project.title}</p><p className="mt-1 text-sm text-slate-600">{project.description}</p><p className="mt-3 text-xs">{project.status} · {formatDate(project.updatedAt)}</p></article>}

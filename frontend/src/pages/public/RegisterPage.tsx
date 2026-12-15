@@ -46,6 +46,7 @@ export default function RegisterPage() {
         fullName,
         email,
         educationStatus,
+        whatsapp: '',
         password,
       });
       setSuccessMsg('Pendaftaran berhasil! Mengarahkan ke halaman masuk...');

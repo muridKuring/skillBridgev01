@@ -1,0 +1,1 @@
+export default function OutputCard({title,children}:{title:string;children:React.ReactNode}){return <div className="rounded-xl border-2 border-slate-900 p-4"><p className="font-extrabold">{title}</p><div className="mt-2 text-sm">{children}</div></div>}

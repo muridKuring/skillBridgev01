@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { Opportunity } from '../../data/dashboardData';
 import { Icon } from '../ui/Icons';
-import { CARD, CARD_HOVER, riseStyle } from '../ui/styles';
+import { CARD, CARD_HOVER, riseStyle } from '../ui/Styles';
 
 export default function OpportunityList({ items }: { items: Opportunity[] }) {
   return (

@@ -1,0 +1,1 @@
+export default function VersionHistory(){return <ol className="space-y-2 text-sm"><li className="rounded-lg border-2 border-slate-900 p-3">Versi 2 · Hari ini</li><li className="rounded-lg border-2 border-slate-900 p-3">Versi 1 · Kemarin</li></ol>}

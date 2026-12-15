@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { CARD, riseStyle } from '../ui/styles';
+import { CARD, riseStyle } from '../ui/Styles';
 import HeroIllustration from './HeroIllustration';
 
 export default function HeroBanner() {
@@ -30,9 +30,6 @@ export default function HeroBanner() {
 
       <div className="relative min-h-[220px] flex items-center justify-center p-6 border-t-2 lg:border-t-0 lg:border-l-2 border-slate-900 bg-[#0A84FF] bg-[linear-gradient(to_right,rgba(15,23,42,0.3)_1px,transparent_1px),linear-gradient(to_bottom,rgba(15,23,42,0.3)_1px,transparent_1px)] bg-[size:28px_28px]">
         <HeroIllustration />
-        <span className="absolute bottom-3 right-4 font-mono text-[10px] tracking-widest text-slate-950">
-          FIG. 01 / SKILL → PELUANG
-        </span>
       </div>
     </section>
   );
