@@ -10,6 +10,9 @@ import skillRoutes from './routes/skillRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import activityLogRoutes from './routes/activityLogRoutes.js';
 import agentRoutes from './routes/agentRoutes.js';
+import planRoutes from './routes/planRoutes.js';
+import assetRoutes from './routes/assetRoutes.js';
+import approvalRoutes from './routes/approvalRoutes.js';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
 import { sendSuccess } from './utils/apiResponse.js';
 
@@ -44,7 +47,14 @@ app.use('/api/activity-logs', activityLogRoutes);
 // 5. Agent Routes
 app.use('/api/agent', agentRoutes);
 
-// 6. 404 & Centralized Error Handler (WAJIB paling bawah)
+// 6. Plans & Asset Routes
+app.use('/api/plans', planRoutes);
+app.use('/api/assets', assetRoutes);
+
+// 7. Approval Routes
+app.use('/api/approvals', approvalRoutes);
+
+// 8. 404 & Centralized Error Handler (WAJIB paling bawah)
 app.use(notFoundHandler);
 app.use(errorHandler);
 

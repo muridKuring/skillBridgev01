@@ -4,7 +4,7 @@ import { createProfileService } from './profileService.js';
 import * as hashUtil from './hashUtil.js';
 import { AppError } from '../utils/AppError.js';
 
-const computeCanonicalHash =
+export const computeCanonicalHash =
     hashUtil.computeContentHash ||
     hashUtil.generateContentHash ||
     hashUtil.hashObject ||
