@@ -1,0 +1,99 @@
+import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { NOTIFICATIONS } from '../../data/dashboardData';
+import { useClickOutside } from '../../hooks/useClickOutside';
+import { Icon } from '../ui/Icons';
+import { CARD } from '../ui/styles';
+
+interface TopbarProps {
+  title: string;
+  subtitle?: string;
+  pending: number;
+  onOpenMenu: () => void;
+}
+
+const today = () =>
+  new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+
+export default function Topbar({ title, subtitle, pending, onOpenMenu }: TopbarProps) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const bellRef = useClickOutside<HTMLDivElement>(close, open);
+
+  return (
+    <header className={`${CARD} sticky top-3 lg:top-4 z-30 px-4 sm:px-5 py-3 flex items-center justify-between gap-3`}>
+      <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={onOpenMenu}
+          aria-label="Buka menu"
+          className="lg:hidden w-9 h-9 shrink-0 flex items-center justify-center rounded-lg border-2 border-slate-900 bg-white cursor-pointer"
+        >
+          <Icon name="menu" className="w-5 h-5" />
+        </button>
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight text-slate-950 truncate">{title}</h1>
+          {subtitle && <p className="hidden sm:block text-xs text-slate-600 truncate">{subtitle}</p>}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2.5 shrink-0">
+        <span className="hidden xl:inline-block rounded-full border-2 border-slate-900 bg-[#FAF6EE] px-3 py-1 text-xs font-bold text-slate-900 capitalize">
+          {today()}
+        </span>
+
+        {pending > 0 && (
+          <Link
+            to="/approval-center"
+            className="hidden sm:inline-flex items-center rounded-full border-2 border-slate-900 bg-[#FF2D20] px-3 py-1 text-xs font-bold text-slate-950 hover:-translate-y-0.5 transition-transform"
+          >
+            {pending} Menunggu Approval
+          </Link>
+        )}
+
+        {/* Notifikasi */}
+        <div ref={bellRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-label={`Notifikasi, ${NOTIFICATIONS.length} baru`}
+            className="relative w-10 h-10 flex items-center justify-center rounded-lg border-2 border-slate-900 bg-white hover:bg-[#FFF7CC] cursor-pointer transition-colors"
+          >
+            <Icon name="bell" className="w-5 h-5" />
+            <span className="absolute -top-1.5 -right-1.5 w-5 h-5 flex items-center justify-center rounded-full border-2 border-slate-900 bg-[#FFD600] text-[10px] font-extrabold">
+              {NOTIFICATIONS.length}
+            </span>
+          </button>
+
+          {open && (
+            <div className="sb-rise absolute right-0 mt-2 w-72 max-w-[85vw] rounded-xl border-2 border-slate-900 bg-white shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+              <p className="px-4 py-2.5 border-b-2 border-slate-900 text-sm font-extrabold">Notifikasi</p>
+              <ul className="divide-y divide-slate-200">
+                {NOTIFICATIONS.map((n) => (
+                  <li key={n.id}>
+                    <Link
+                      to={n.to}
+                      onClick={close}
+                      className="block px-4 py-2.5 hover:bg-[#FFF7CC] transition-colors"
+                    >
+                      <p className="text-sm font-bold text-slate-900">{n.title}</p>
+                      <p className="text-[11px] text-slate-600">{n.time}</p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                to="/approval-center"
+                onClick={close}
+                className="block px-4 py-2.5 border-t-2 border-slate-900 bg-[#FAF6EE] text-center text-xs font-extrabold hover:bg-[#FFD600] transition-colors"
+              >
+                Buka Approval Center →
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
