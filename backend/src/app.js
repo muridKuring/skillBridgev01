@@ -8,6 +8,8 @@ import authRoutes from './routes/authRoutes.js';
 import profileRoutes from './routes/profileRoutes.js';
 import skillRoutes from './routes/skillRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
+import activityLogRoutes from './routes/activityLogRoutes.js';
+import agentRoutes from './routes/agentRoutes.js';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
 import { sendSuccess } from './utils/apiResponse.js';
 
@@ -36,7 +38,13 @@ app.use('/api/profiles', profileRoutes);
 app.use('/api/skills', skillRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 
-// 4. 404 & Centralized Error Handler (WAJIB paling bawah)
+// 4. Activity Logs Route
+app.use('/api/activity-logs', activityLogRoutes);
+
+// 5. Agent Routes
+app.use('/api/agent', agentRoutes);
+
+// 6. 404 & Centralized Error Handler (WAJIB paling bawah)
 app.use(notFoundHandler);
 app.use(errorHandler);
 

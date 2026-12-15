@@ -13,8 +13,8 @@ const envSchema = z.object({
 
     // Konfigurasi AI Model (default sesuai kunci arsitektur di AGENT.md)
     GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY wajib diisi'),
-    GEMINI_PRIMARY_MODEL: z.string().default('gemini-2.5-flash'),
-    GEMINI_FALLBACK_MODEL: z.string().default('gemini-2.5-flash-lite'),
+    GEMINI_PRIMARY_MODEL: z.string().default('gemini-3.5-flash'),
+    GEMINI_FALLBACK_MODEL: z.string().default('gemini-3.5-flash-lite'),
 
     // Integrasi Eksternal
     TAVILY_API_KEY: z.string().min(1, 'TAVILY_API_KEY wajib diisi'),
