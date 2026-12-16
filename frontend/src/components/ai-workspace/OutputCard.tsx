@@ -17,7 +17,7 @@ function DocIcon() {
 
 export default function OutputCard({ report }: OutputCardProps) {
   return (
-    <Card title="Output" eyebrow="03" eyebrowInline index={4}>
+    <Card title="Output" eyebrowInline index={4}>
       {report ? (
         <>
           <div className="rounded-xl border-2 border-slate-900 bg-[#FAF6EE] p-3.5">
@@ -25,7 +25,6 @@ export default function OutputCard({ report }: OutputCardProps) {
               <span className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-slate-900 bg-[#FFD600]">
                 <DocIcon />
               </span>
-              <span className="font-mono text-[10px] tracking-widest text-slate-900">REPORT / 01</span>
             </div>
             <h3 className="mt-2.5 text-base font-extrabold text-slate-950">{report.title}</h3>
             <p className="mt-1 text-sm text-slate-700">{report.summary}</p>

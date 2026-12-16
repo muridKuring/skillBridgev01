@@ -10,19 +10,24 @@ interface WhyReasoningModalProps {
   /** Mis. <ConfidenceBadge /> */
   badge?: ReactNode;
   caveat?: string;
+  /** Tombol aksi tambahan di footer, mis. "Pilih Ide Ini" */
+  action?: ReactNode;
 }
 
 /** Penjelasan "Kenapa?" di balik hasil agen. */
-export default function WhyReasoningModal({ open, onClose, title, reasons, badge, caveat }: WhyReasoningModalProps) {
+export default function WhyReasoningModal({ open, onClose, title, reasons, badge, caveat, action }: WhyReasoningModalProps) {
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={title}
       footer={
-        <Button variant="primary" onClick={onClose}>
-          Mengerti
-        </Button>
+        <>
+          {action}
+          <Button variant={action ? 'secondary' : 'primary'} onClick={onClose}>
+            Mengerti
+          </Button>
+        </>
       }
     >
       {badge && <div className="mb-3">{badge}</div>}

@@ -63,12 +63,12 @@ export default function Sidebar({ collapsed, pending, onToggle, onNavigate, mobi
           aria-label={mobile ? 'Tutup menu' : collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
           className={`${mobile ? 'flex' : 'hidden lg:flex'} w-8 h-8 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-white hover:bg-[#FFF7CC] cursor-pointer transition-colors`}
         >
-          <Icon name="panel" className="w-4 h-4" />
+          <Icon name="chevron" className={`h-4 w-4 transition-transform ${collapsed ? '-rotate-90' : 'rotate-90'}`} />
         </button>
       </div>
 
       {/* Navigasi */}
-      <nav className="mt-4 flex-1 space-y-1.5 overflow-y-auto" aria-label="Navigasi utama">
+      <nav className="mt-4 flex-1 space-y-1" aria-label="Navigasi utama">
         {NAV.map((item) => (
           <NavLink
             key={item.to}

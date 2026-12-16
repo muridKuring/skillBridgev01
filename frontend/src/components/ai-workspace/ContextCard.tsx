@@ -20,7 +20,7 @@ interface ContextCardProps {
 
 export default function ContextCard({ name, meta, skills, done, total, currentTask }: ContextCardProps) {
   return (
-    <Card title="Context" eyebrow="01" eyebrowInline index={2}>
+    <Card title="Context" eyebrowInline index={2}>
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
