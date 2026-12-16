@@ -1,1 +1,4 @@
-export const cn=(...values:(string|false|null|undefined)[])=>values.filter(Boolean).join(' ');
+/** Menggabungkan class secara kondisional: cn('a', cond && 'b') */
+export function cn(...parts: Array<string | false | null | undefined>) {
+  return parts.filter(Boolean).join(' ');
+}

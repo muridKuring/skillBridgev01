@@ -1,1 +1,13 @@
-export const TOOL_NAMES = ['get_user_skills', 'search_market_data', 'generate_business_asset', 'send_proposal'];
+/** Nama tool yang dipakai agen. Satu sumber agar tidak salah ketik di banyak tempat. */
+export const TOOL = {
+  GET_USER_SKILLS: 'get_user_skills',
+  SAVE_SKILL_ANALYSIS: 'save_skill_analysis',
+  SEARCH_MARKET_DATA: 'search_market_data',
+  GENERATE_BUSINESS_ASSET: 'generate_business_asset',
+  CALCULATE_SERVICE_PRICING: 'calculate_service_pricing',
+  EXPORT_ASSET_FILE: 'export_asset_file',
+  PUBLISH_PORTFOLIO: 'publish_portfolio',
+  SEND_PITCH_EMAIL: 'send_pitch_email',
+} as const;
+
+export type ToolName = (typeof TOOL)[keyof typeof TOOL];

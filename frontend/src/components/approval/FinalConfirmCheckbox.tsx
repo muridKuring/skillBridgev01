@@ -1,1 +1,17 @@
-import Checkbox from '../ui/Checkbox'; export default function FinalConfirmCheckbox({checked,onChange}:{checked:boolean;onChange:(v:boolean)=>void}){return <label className="flex gap-2 text-sm"><Checkbox checked={checked} onChange={e=>onChange(e.target.checked)}/>Saya sudah meninjau aset ini.</label>}
+import Checkbox from '../ui/Checkbox';
+
+export default function FinalConfirmCheckbox({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <Checkbox
+      checked={checked}
+      label="Saya sudah meninjau aset ini."
+      onChange={onChange}
+    />
+  );
+}

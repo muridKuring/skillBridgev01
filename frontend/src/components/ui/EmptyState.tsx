@@ -1,1 +1,25 @@
-export default function EmptyState({title,message}:{title:string;message:string}){return <div className="rounded-xl border-2 border-dashed border-slate-400 p-8 text-center"><p className="font-extrabold">{title}</p><p className="mt-1 text-sm text-slate-600">{message}</p></div>}
+import type { ReactNode } from 'react';
+import { cn } from '../../utils/cn';
+
+interface EmptyStateProps {
+  icon?: ReactNode;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  className?: string;
+}
+
+export default function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
+  return (
+    <div className={cn('flex flex-col items-center gap-2 py-6 text-center', className)}>
+      {icon && (
+        <span className="mb-1 flex h-12 w-12 items-center justify-center rounded-xl border-2 border-slate-900 bg-[#FFD600] shadow-[3px_3px_0px_#0f172a]">
+          {icon}
+        </span>
+      )}
+      <p className="text-base font-extrabold text-slate-950">{title}</p>
+      {description && <p className="max-w-xs text-sm text-slate-600">{description}</p>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}

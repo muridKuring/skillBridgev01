@@ -1,1 +1,36 @@
-export default function ChatBubble({role,text}:{role:'agent'|'user';text:string}){return <div className={`max-w-[85%] rounded-xl border-2 border-slate-900 p-3 ${role==='user'?'ml-auto bg-[#0A84FF]':'bg-white'}`}>{text}</div>}
+import { cn } from '../../utils/cn';
+
+interface ChatBubbleProps {
+  role: 'user' | 'agent';
+  text?: string;
+  typing?: boolean;
+}
+
+export default function ChatBubble({ role, text, typing = false }: ChatBubbleProps) {
+  const isUser = role === 'user';
+  return (
+    <div className={cn('sb-rise flex', isUser ? 'justify-end' : 'justify-start')}>
+      <div
+        className={cn(
+          'max-w-[90%] rounded-lg border-2 border-slate-900 px-3.5 py-2.5 sm:max-w-[80%]',
+          isUser ? 'bg-[#FAF6EE]' : 'bg-white shadow-[2px_2px_0px_#0f172a]',
+        )}
+      >
+        <p className="font-mono text-[10px] tracking-widest text-slate-600">{isUser ? 'KAMU' : 'SKILLBRIDGE AGENT'}</p>
+        {typing ? (
+          <span role="status" aria-label="Agent sedang mengetik" className="mt-2 flex gap-1">
+            {[0, 1, 2].map((i) => (
+              <span
+                key={i}
+                className="h-2 w-2 animate-bounce rounded-full bg-slate-900"
+                style={{ animationDelay: `${i * 150}ms` }}
+              />
+            ))}
+          </span>
+        ) : (
+          <p className="mt-0.5 whitespace-pre-line text-sm text-slate-950">{text}</p>
+        )}
+      </div>
+    </div>
+  );
+}

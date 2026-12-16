@@ -1,5 +1,18 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { AGENT_MESSAGES, AGENT_TASKS } from '../data/agentData';
-const Context=createContext({messages:AGENT_MESSAGES,tasks:AGENT_TASKS});
-export function AgentProvider({children}:{children:ReactNode}){return <Context.Provider value={{messages:AGENT_MESSAGES,tasks:AGENT_TASKS}}>{children}</Context.Provider>}
-export const useAgent=()=>useContext(Context);
+import { createFreshSession } from '../data/agentData';
+
+const initialSession = createFreshSession();
+const Context = createContext({
+  messages: initialSession.messages,
+  tasks: initialSession.tasks,
+});
+
+export function AgentProvider({ children }: { children: ReactNode }) {
+  return (
+    <Context.Provider value={{ messages: initialSession.messages, tasks: initialSession.tasks }}>
+      {children}
+    </Context.Provider>
+  );
+}
+
+export const useAgent = () => useContext(Context);
