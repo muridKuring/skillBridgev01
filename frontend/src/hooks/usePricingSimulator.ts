@@ -12,6 +12,24 @@ const toDraft = (p: BusinessPlan): PlanDraft => ({
   hoursPerWeek: p.hoursPerWeek,
   clientsPerMonth: p.clientsPerMonth,
 });
+const draftKey = (userId: string) => `sb_plan_draft_${userId}`;
+
+function readDraft(userId: string, plan: BusinessPlan): PlanDraft | null {
+  try {
+    const raw = localStorage.getItem(draftKey(userId));
+    if (!raw) return null;
+    const draft = JSON.parse(raw) as PlanDraft;
+    if (
+      !plan.tiers.some((tier) => tier.id === draft.selectedTier) ||
+      !Array.isArray(draft.checklist) ||
+      !Number.isFinite(draft.hoursPerWeek) ||
+      !Number.isFinite(draft.clientsPerMonth)
+    ) return null;
+    return draft;
+  } catch {
+    return null;
+  }
+}
 
 /** Seluruh logika halaman Business Plan: muat, edit draf, simulasi harga, simpan. */
 export function usePricingSimulator() {
@@ -34,7 +52,7 @@ export function usePricingSimulator() {
       .then((r) => {
         if (!alive) return;
         setResult(r);
-        if (r.status === 'ready') setDraft(toDraft(r.plan));
+        if (r.status === 'ready') setDraft(readDraft(userId, r.plan) ?? toDraft(r.plan));
       })
       .catch(() => {
         if (alive) setError(true);
@@ -53,6 +71,14 @@ export function usePricingSimulator() {
     setAttempt((a) => a + 1);
   };
 
+  const clearDraft = () => {
+    try {
+      localStorage.removeItem(draftKey(userId));
+    } catch {
+      // Draft remains available in the current page state.
+    }
+  };
+
   const plan = result?.status === 'ready' ? result.plan : null;
   const incomeTarget = result?.status === 'ready' ? result.incomeTarget : 0;
   const tier = plan && draft ? plan.tiers.find((t) => t.id === draft.selectedTier) ?? null : null;
@@ -66,7 +92,16 @@ export function usePricingSimulator() {
     timer.current = window.setTimeout(() => setToolStatus('success'), 500);
   };
   const patch = (p: Partial<PlanDraft>, recalc = true) => {
-    setDraft((d) => (d ? { ...d, ...p } : d));
+    setDraft((d) => {
+      if (!d) return d;
+      const next = { ...d, ...p };
+      try {
+        localStorage.setItem(draftKey(userId), JSON.stringify(next));
+      } catch {
+        // Keep the draft editable if browser storage is unavailable.
+      }
+      return next;
+    });
     if (recalc) touchTool();
   };
 
@@ -79,6 +114,7 @@ export function usePricingSimulator() {
       const next: BusinessPlan = { ...plan, ...draft, version: plan.version + 1 };
       await pricingService.save(userId, next);
       setResult((r) => (r && r.status === 'ready' ? { ...r, plan: next } : r));
+      clearDraft();
       return { ok: true, message: `Rencana disimpan (v${next.version}).` };
     } catch {
       return { ok: false, message: 'Gagal menyimpan rencana. Coba lagi.' };
@@ -105,7 +141,11 @@ export function usePricingSimulator() {
     setClients: (n: number) => patch({ clientsPerMonth: clamp(n, SIMULATOR_LIMITS.clients) }),
     toggleItem: (id: string) =>
       draft && patch({ checklist: draft.checklist.map((c) => (c.id === id ? { ...c, done: !c.done } : c)) }, false),
-    revert: () => plan && setDraft(toDraft(plan)),
+    revert: () => {
+      if (!plan) return;
+      setDraft(toDraft(plan));
+      clearDraft();
+    },
     save,
     reload,
   };

@@ -10,7 +10,7 @@ export default function WorkflowProgress({ workflow }: { workflow: Workflow }) {
   return (
     <section className={`${CARD} sb-rise p-5 flex flex-col`} style={riseStyle(4)}>
       <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-slate-900">
-        <h2 className="text-lg font-extrabold text-slate-950">Progres Workflow</h2>
+        <h2 className="text-lg font-extrabold text-slate-950">Progres Alur</h2>
         <span className="rounded-full border-2 border-slate-900 bg-[#FFD600] px-2.5 py-0.5 text-[11px] font-bold text-slate-900">
           {current - 1} dari {steps.length} tahap
         </span>

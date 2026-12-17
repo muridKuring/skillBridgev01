@@ -32,7 +32,7 @@ export default function SelectionBar({ idea }: { idea: ServiceIdea | null }) {
           </Button>
         </>
       ) : (
-        <p className="text-sm text-slate-700">Pilih satu ide di atas untuk lanjut menyusun paket dan harga.</p>
+        <p className="text-sm text-slate-700">Pilih satu ide di atas untuk lanjut menyusun rencana bisnis dan harga.</p>
       )}
     </div>
   );

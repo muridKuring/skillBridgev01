@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/layout/AuthLayout';
 import { useAuth } from '../../context/useAuth';
+import { getAuthErrorMessage } from '../../services/authServices';
 
 const INPUT =
   'w-full px-4 py-2.5 text-sm rounded-md border-2 border-slate-900 bg-[#FAF6EE] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2563EB]';
@@ -52,7 +53,7 @@ export default function RegisterPage() {
       setSuccessMsg('Pendaftaran berhasil! Mengarahkan ke halaman masuk...');
       setTimeout(() => navigate('/login'), 1500);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal mendaftarkan akun. Coba lagi.');
+      setErrorMsg(getAuthErrorMessage(err, 'register'));
     } finally {
       setLoading(false);
     }

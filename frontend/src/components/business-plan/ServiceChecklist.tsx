@@ -74,7 +74,7 @@ export default function ServiceChecklist({
         </Button>
         {!dirty && (
           <Button variant="info" size="sm" to="/asset-preview" className="sm:ml-auto">
-            Lanjut ke Asset Preview →
+            Lanjut ke Pratinjau Aset →
           </Button>
         )}
         {dirty && (

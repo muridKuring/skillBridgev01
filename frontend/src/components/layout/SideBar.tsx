@@ -7,14 +7,14 @@ import { Icon, type IconName } from '../ui/Icons';
 import { CARD } from '../ui/Styles';
 
 const NAV: { to: string; label: string; icon: IconName; badge?: boolean }[] = [
-  { to: '/dashboard', label: 'Dashboard', icon: 'home' },
-  { to: '/skill-profile', label: 'Skill Profile', icon: 'bars' },
-  { to: '/ai-workspace', label: 'AI Workspace', icon: 'sparkle' },
-  { to: '/opportunities', label: 'Opportunities', icon: 'search' },
-  { to: '/business-plan', label: 'Business Plan', icon: 'briefcase' },
-  { to: '/asset-preview', label: 'Asset Preview', icon: 'hexagon' },
-  { to: '/approval-center', label: 'Approval Center', icon: 'shield', badge: true },
-  { to: '/saved-projects', label: 'Saved Projects', icon: 'briefcase' },
+  { to: '/dashboard', label: 'Beranda', icon: 'home' },
+  { to: '/skill-profile', label: 'Profil Skill', icon: 'bars' },
+  { to: '/ai-workspace', label: 'Ruang Kerja AI', icon: 'sparkle' },
+  { to: '/opportunities', label: 'Peluang', icon: 'search' },
+  { to: '/business-plan', label: 'Rencana Bisnis', icon: 'briefcase' },
+  { to: '/asset-preview', label: 'Pratinjau Aset', icon: 'hexagon' },
+  { to: '/approval-center', label: 'Persetujuan', icon: 'shield', badge: true },
+  { to: '/saved-projects', label: 'Proyek Tersimpan', icon: 'briefcase' },
 ];
 
 interface SidebarProps {

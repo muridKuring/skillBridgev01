@@ -40,8 +40,8 @@ export default function ChatInput({ disabled, prompts, onSend }: ChatInputProps)
           onChange={(e) => setValue(e.target.value)}
           maxLength={300}
           autoComplete="off"
-          aria-label="Instruksi untuk Agent"
-          placeholder={disabled ? 'Agent sedang menjawab…' : 'Tulis instruksi untuk Agent...'}
+          aria-label="Instruksi untuk agen"
+          placeholder={disabled ? 'Agen sedang menjawab…' : 'Tulis instruksi untuk agen...'}
           className="min-w-0 flex-1 rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-3.5 py-2.5 text-sm text-slate-950 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0A84FF]"
         />
         <Button type="submit" variant="info" disabled={disabled || !value.trim()}>

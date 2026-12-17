@@ -41,7 +41,7 @@ function Row({ label, children }: { label: string; children: string }) {
 export default function SkillAnalysisCard({ analysis, analyzing, stale, saving, onWhy, onSave }: SkillAnalysisCardProps) {
   return (
     <Card
-      title="AI Skill Analysis"
+      title="Analisis Skill"
       tone="yellow"
       index={1}
       badge={analysis && !analyzing ? <Badge>v{analysis.version} · {analysis.saved ? 'Tersimpan' : 'Draf'}</Badge> : undefined}
@@ -83,6 +83,11 @@ export default function SkillAnalysisCard({ analysis, analyzing, stale, saving, 
               {analysis.saved ? 'Tersimpan ✓' : 'Simpan Analisis'}
             </Button>
           </div>
+          {analysis.saved && !stale && (
+            <Button variant="info" to="/opportunities" className="mt-3 w-full">
+              Lanjut ke Peluang →
+            </Button>
+          )}
         </>
       )}
     </Card>

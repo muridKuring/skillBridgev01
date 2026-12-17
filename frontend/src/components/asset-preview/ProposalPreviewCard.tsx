@@ -56,6 +56,7 @@ export default function ProposalPreviewCard({ asset, status, index, onSave, onRe
       <AssetActions
         editing={ed.editing}
         saving={ed.saving}
+        dirty={ed.dirty}
         status={status}
         requestLabel="Ajukan Ekspor →"
         onEdit={ed.start}

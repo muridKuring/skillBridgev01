@@ -17,7 +17,7 @@ export default function HeroBanner() {
             to="/ai-workspace"
             className="rounded-lg border-2 border-slate-900 bg-[#FFD600] px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a] hover:bg-yellow-400 hover:-translate-y-0.5 active:translate-y-0 active:shadow-none transition-all"
           >
-            Buka AI Workspace →
+            Buka Ruang Kerja AI →
           </Link>
           <Link
             to="/opportunities"

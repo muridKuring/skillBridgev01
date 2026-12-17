@@ -3,6 +3,9 @@ import ConfidenceBadge from '../../components/skill-profile/ConfidenceBadge';
 import SkillAnalysisCard from '../../components/skill-profile/SkillAnalysisCard';
 import SkillProfileForm from '../../components/skill-profile/SkillProfileForm';
 import DashboardLayout from '../../components/layout/DashboardLayout';
+import Button from '../../components/ui/Button';
+import EmptyState from '../../components/ui/EmptyState';
+import { CARD } from '../../components/ui/Styles';
 import Toast from '../../components/ui/Toast';
 import WhyReasoningModal from '../../components/ui/WhyReasoningModal';
 import { PENDING_APPROVALS } from '../../data/dashboardData';
@@ -57,12 +60,20 @@ export default function SkillProfilePage() {
 
   return (
     <DashboardLayout
-      title="Skill Profile"
+      title="Profil Skill"
       subtitle="Kartu identitas skill yang dibaca agen"
       pendingApprovals={PENDING_APPROVALS}
     >
       {sp.loading ? (
         <PageSkeleton />
+      ) : sp.loadError ? (
+        <div className={CARD}>
+          <EmptyState
+            title="Profil belum bisa dimuat"
+            description="Periksa koneksi, lalu coba lagi. Draf yang tersimpan di perangkat tetap aman."
+            action={<Button variant="primary" onClick={sp.reload}>Coba lagi</Button>}
+          />
+        </div>
       ) : (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <SkillProfileForm

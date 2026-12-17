@@ -20,7 +20,7 @@ interface ContextCardProps {
 
 export default function ContextCard({ name, meta, skills, done, total, currentTask }: ContextCardProps) {
   return (
-    <Card title="Context" eyebrowInline index={2}>
+    <Card title="Konteks" eyebrowInline index={2}>
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
@@ -43,12 +43,12 @@ export default function ContextCard({ name, meta, skills, done, total, currentTa
           ))}
         </ul>
       ) : (
-        <p className="mt-3 text-xs text-slate-600">Belum ada skill. Isi dulu di Skill Profile.</p>
+        <p className="mt-3 text-xs text-slate-600">Belum ada skill. Isi dulu di Profil Skill.</p>
       )}
 
       <div className="mt-4">
         <div className="mb-1 flex justify-between text-xs font-bold text-slate-950">
-          <span>Current Task</span>
+          <span>Tugas saat ini</span>
           <span className="font-mono">
             {done} / {total}
           </span>

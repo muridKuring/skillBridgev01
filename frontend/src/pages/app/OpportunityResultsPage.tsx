@@ -59,7 +59,7 @@ export default function OpportunityResultsPage() {
             description="Agen meriset peluang dari analisis skill-mu. Lengkapi Skill Profile dan jalankan analisis dulu."
             action={
               <Button variant="primary" to="/skill-profile">
-                Buka Skill Profile →
+                  Buka Profil Skill →
               </Button>
             }
           />

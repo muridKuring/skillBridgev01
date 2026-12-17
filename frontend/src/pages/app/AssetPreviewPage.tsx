@@ -20,7 +20,7 @@ interface ToastState {
 }
 
 const STEPS = [
-  { n: '1', text: 'Permintaanmu masuk ke Approval Center.' },
+  { n: '1', text: 'Permintaanmu masuk ke Pusat Persetujuan.' },
   { n: '2', text: 'Kamu meninjau, lalu setuju, revisi, atau tolak.' },
   { n: '3', text: 'Aksi baru dijalankan setelah kamu menyetujuinya.' },
 ];
@@ -58,7 +58,7 @@ export default function AssetPreviewPage() {
 
   return (
     <DashboardLayout
-      title="Asset Preview"
+      title="Pratinjau Aset"
       subtitle="Semua aset masih draf, belum dipublikasikan atau dikirim."
     >
       {assets.loading ? (
@@ -81,7 +81,7 @@ export default function AssetPreviewPage() {
           <EmptyState
             icon={icon}
             title="Belum ada aset"
-            description="Aset disusun dari rencana bisnis. Pilih ide di Opportunities dan simpan rencananya dulu."
+            description="Aset disusun dari rencana bisnis. Pilih ide di Peluang dan simpan rencananya terlebih dahulu."
             action={
               <Button variant="primary" to="/business-plan">
                 Buka Rencana Bisnis →
