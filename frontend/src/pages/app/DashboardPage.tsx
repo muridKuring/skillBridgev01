@@ -2,7 +2,7 @@ import ActivityLog from '../../components/dashboard/ActivityLog';
 import HeroBanner from '../../components/dashboard/HeroBanner';
 import OpportunityList from '../../components/dashboard/OpportunityList';
 import StatsGrid from '../../components/dashboard/StatsGrid';
-import WorkflowProgress from '../../components/dashboard/Workflowprogress';
+import WorkflowProgress from '../../components/dashboard/WorkflowProgress';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { useAuth } from '../../context/useAuth';
 import { ACTIVITIES, OPPORTUNITIES, STATS, WORKFLOW } from '../../data/dashboardData';

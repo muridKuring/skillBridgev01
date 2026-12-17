@@ -8,7 +8,7 @@ import DashboardPage from "./pages/app/DashboardPage";
 import AiWorkspacePage from "./pages/app/AiWorkspacePage";
 import ApprovalCenterPage from "./pages/app/ApprovalCenterPage";
 import AssetPreviewPage from "./pages/app/AssetPreviewPage";
-import BusinnessPlanPage from "./pages/app/BusinnessPlanPage";
+import BusinnessPlanPage from "./pages/app/BusinessPlanPage";
 import OpportunityResultsPage from "./pages/app/OpportunityResultsPage";
 import SavedProjectPage from "./pages/app/SavedProjectPage";
 import SkillProfilePage from "./pages/app/SkillProfilePage";
