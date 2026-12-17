@@ -1,3 +1,14 @@
-import { useState } from 'react';
-import { APPROVALS } from '../data/approvalsData';
-export function useApprovals() { const [items,setItems]=useState(APPROVALS); const decide=(id:string,status:'approved'|'rejected')=>setItems(v=>v.map(i=>i.id===id?{...i,status}:i)); return {items,decide}; }
+import { useContext } from 'react';
+import { ApprovalStateContext } from '../context/ApprovalStateContext';
+
+/** Seluruh data dan aksi approval. Harus dipakai di dalam <ApprovalProvider>. */
+export function useApprovals() {
+  const ctx = useContext(ApprovalStateContext);
+  if (!ctx) throw new Error('useApprovals harus dipakai di dalam <ApprovalProvider>.');
+  return ctx;
+}
+
+/** Hanya jumlah yang menunggu. Mengembalikan 0 (tanpa error) jika provider belum terpasang. */
+export function usePendingApprovals() {
+  return useContext(ApprovalStateContext)?.pendingCount ?? 0;
+}

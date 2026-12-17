@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
+import { ApprovalProvider } from "./context/ApprovalContext";
 import LandingPage from "./pages/public/LandingPage";
 import LoginPage from "./pages/public/LoginPage";
 import RegisterPage from "./pages/public/RegisterPage";
@@ -16,7 +17,8 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
+        <ApprovalProvider>
+          <Routes>
           <Route
             path="/"
             element={
@@ -37,7 +39,8 @@ export default function App() {
           <Route path="/saved-projects" element={<SavedProjectPage />} />
           <Route path="/skill-profile" element={<SkillProfilePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+          </Routes>
+        </ApprovalProvider>
       </AuthProvider>
     </BrowserRouter>
   );

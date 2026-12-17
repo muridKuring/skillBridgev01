@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { usePendingApprovals } from '../../hooks/useApprovals';
 import Sidebar from './SideBar';
 import Topbar from './Topbar';
 
@@ -15,11 +16,13 @@ function readCollapsed() {
 interface DashboardLayoutProps {
   title: string;
   subtitle?: string;
+  /** @deprecated Diabaikan. Jumlah approval kini dibaca dari ApprovalContext. */
   pendingApprovals?: number;
   children: ReactNode;
 }
 
-export default function DashboardLayout({ title, subtitle, pendingApprovals = 0, children }: DashboardLayoutProps) {
+export default function DashboardLayout({ title, subtitle, children }: DashboardLayoutProps) {
+  const pendingApprovals = usePendingApprovals();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
 

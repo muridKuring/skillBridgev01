@@ -1,6 +1,25 @@
-import type { AssetPreview } from '../types';
-export const ASSETS: AssetPreview[] = [
-  { id: '1', title: 'Pitch UMKM Lokal', description: 'Pitch singkat untuk klien UMKM.', type: 'pitch' },
-  { id: '2', title: 'Proposal Landing Page', description: 'Dokumen lingkup dan penawaran layanan.', type: 'proposal' },
-  { id: '3', title: 'Portofolio Web', description: 'Ringkasan hasil dan studi kasus.', type: 'portfolio' },
-];
+import type { AssetBundle } from '../types/asset';
+
+/** Aset contoh untuk akun demo (sesuai desain) */
+export const DEMO_ASSETS: AssetBundle = {
+  portfolio: {
+    kind: 'portfolio',
+    version: 2,
+    name: 'Alex Morgan',
+    tagline: 'Landing page rapi untuk UMKM',
+    projects: 'Web portofolio · Aplikasi kantin',
+  },
+  proposal: {
+    kind: 'proposal',
+    version: 1,
+    title: 'Penawaran Landing Page',
+    summary: 'Ruang lingkup, jadwal 7 hari, paket Standar Rp900rb (ESTIMASI)',
+  },
+  pitch: {
+    kind: 'pitch',
+    version: 1,
+    to: 'ujidemo@skillbridge.id',
+    subject: 'Halaman online untuk usaha Anda',
+    message: 'Halo, saya Alex. Saya bisa bantu membuat landing page usaha Anda.',
+  },
+};

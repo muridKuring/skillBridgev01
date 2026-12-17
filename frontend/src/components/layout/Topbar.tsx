@@ -19,6 +19,18 @@ export default function Topbar({ title, subtitle, pending, onOpenMenu }: TopbarP
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const bellRef = useClickOutside<HTMLDivElement>(close, open);
+  const approvalNotifications = NOTIFICATIONS.filter((n) => n.id !== 'n1');
+  const notifications = pending > 0
+    ? [
+        {
+          id: 'approval-pending',
+          title: `${pending} aset menunggu persetujuan`,
+          time: 'Saat ini',
+          to: '/approval-center',
+        },
+        ...approvalNotifications,
+      ]
+    : approvalNotifications;
 
   return (
     <header className={`${CARD} sticky top-3 lg:top-4 z-30 px-4 sm:px-5 py-3 flex items-center justify-between gap-3`}>
@@ -57,12 +69,12 @@ export default function Topbar({ title, subtitle, pending, onOpenMenu }: TopbarP
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            aria-label={`Notifikasi, ${NOTIFICATIONS.length} baru`}
+            aria-label={`Notifikasi, ${notifications.length} baru`}
             className="relative w-10 h-10 flex items-center justify-center rounded-lg border-2 border-slate-900 bg-white hover:bg-[#FFF7CC] cursor-pointer transition-colors"
           >
             <Icon name="bell" className="w-5 h-5" />
             <span className="absolute -top-1.5 -right-1.5 w-5 h-5 flex items-center justify-center rounded-full border-2 border-slate-900 bg-[#FFD600] text-[10px] font-extrabold">
-              {NOTIFICATIONS.length}
+              {notifications.length}
             </span>
           </button>
 
@@ -70,7 +82,7 @@ export default function Topbar({ title, subtitle, pending, onOpenMenu }: TopbarP
             <div className="sb-rise absolute right-0 mt-2 w-72 max-w-[85vw] rounded-xl border-2 border-slate-900 bg-white shadow-[4px_4px_0px_#0f172a] overflow-hidden">
               <p className="px-4 py-2.5 border-b-2 border-slate-900 text-sm font-extrabold">Notifikasi</p>
               <ul className="divide-y divide-slate-200">
-                {NOTIFICATIONS.map((n) => (
+                {notifications.map((n) => (
                   <li key={n.id}>
                     <Link
                       to={n.to}

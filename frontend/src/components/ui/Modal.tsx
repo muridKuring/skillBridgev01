@@ -2,17 +2,19 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cn } from '../../utils/cn';
 
 const HEAD = { yellow: 'bg-[#FFD600]', blue: 'bg-[#0A84FF] text-white', red: 'bg-[#FF2D20]' } as const;
+const SIZE = { md: 'max-w-md', lg: 'max-w-2xl' } as const;
 
 interface ModalProps {
   open: boolean;
   title: string;
   onClose: () => void;
   tone?: keyof typeof HEAD;
+  size?: keyof typeof SIZE;
   footer?: ReactNode;
   children: ReactNode;
 }
 
-export default function Modal({ open, title, onClose, tone = 'yellow', footer, children }: ModalProps) {
+export default function Modal({ open, title, onClose, tone = 'yellow', size = 'md', footer, children }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -54,7 +56,10 @@ export default function Modal({ open, title, onClose, tone = 'yellow', footer, c
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="sb-rise relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-slate-900 bg-white shadow-[6px_6px_0px_#0f172a] outline-none"
+        className={cn(
+          'sb-rise relative max-h-[90vh] w-full overflow-y-auto rounded-2xl border-2 border-slate-900 bg-white shadow-[6px_6px_0px_#0f172a] outline-none',
+          SIZE[size],
+        )}
       >
         <header className={cn('rounded-t-2xl border-b-2 border-slate-900 px-5 py-3.5', HEAD[tone])}>
           <h2 id={titleId} className="text-lg font-extrabold tracking-tight">
