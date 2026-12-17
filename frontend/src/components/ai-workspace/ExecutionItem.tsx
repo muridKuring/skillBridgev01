@@ -1,0 +1,67 @@
+import { Link } from 'react-router-dom';
+import type { ExecutionStep, StepStatus } from '../../types/agent';
+import { cn } from '../../utils/cn';
+import Badge, { type BadgeTone } from '../ui/Badge';
+import Button from '../ui/Button';
+
+const ICON: Record<StepStatus, { bg: string; glyph: string }> = {
+  completed: { bg: 'bg-[#FFD600]', glyph: '✓' },
+  failed: { bg: 'bg-[#FF2D20]', glyph: '!' },
+  running: { bg: 'bg-[#0A84FF]', glyph: '↻' },
+  waiting: { bg: 'bg-[#FF2D20]', glyph: '!' },
+  pending: { bg: 'bg-[#FAF6EE]', glyph: '–' },
+};
+const TONE: Record<StepStatus, BadgeTone> = {
+  completed: 'yellow',
+  failed: 'red',
+  running: 'blue',
+  waiting: 'red',
+  pending: 'neutral',
+};
+
+interface ExecutionItemProps {
+  step: ExecutionStep;
+  retrying?: boolean;
+  onRetry?: (id: string) => void;
+}
+
+export default function ExecutionItem({ step, retrying = false, onRetry }: ExecutionItemProps) {
+  const icon = ICON[step.status];
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-300 py-3 last:border-b-0">
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-slate-900 text-sm font-extrabold text-slate-950',
+          icon.bg,
+        )}
+      >
+        <span className={step.status === 'running' ? 'inline-block animate-spin' : undefined}>{icon.glyph}</span>
+      </span>
+
+      <div className="min-w-[9rem] flex-1">
+        <p className="text-sm font-bold text-slate-950">{step.title}</p>
+        <p className="font-mono text-[11px] text-slate-600">{step.tool}</p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        {step.status === 'failed' && onRetry && (
+          <Button size="sm" loading={retrying} disabled={retrying} onClick={() => onRetry(step.id)}>
+            {retrying ? 'Mencoba…' : 'Coba lagi'}
+          </Button>
+        )}
+        {step.status === 'waiting' && (
+          <Link
+            to="/approval-center"
+            className="text-xs font-extrabold text-slate-900 underline underline-offset-4 hover:text-[#0A84FF]"
+          >
+            Tinjau →
+          </Link>
+        )}
+        <Badge tone={TONE[step.status]} className="whitespace-nowrap">
+          {step.label}
+        </Badge>
+      </div>
+    </li>
+  );
+}
