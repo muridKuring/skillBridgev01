@@ -1,0 +1,494 @@
+import { supabaseAdmin } from '../config/supabase.js';
+import { AppError } from '../utils/AppError.js';
+import { createPdfService } from './pdfService.js';
+import { createStorageService } from './storageService.js';
+import { createPlanService } from './planService.js';
+import { createEmailService } from './emailService.js';
+import { createApprovalGuard } from './approvalGuard.js';
+
+export function createExecutionService({
+    db = supabaseAdmin,
+    pdfSvc = createPdfService(),
+    storageSvc = createStorageService({ db }),
+    planSvc = createPlanService({ db }),
+    emailSvc = createEmailService(),
+    guardSvc = createApprovalGuard({ db, planSvc }),
+} = {}) {
+    /**
+    * Helper internal: membuat baris external_actions berstatus 'pending'
+    * atau mereset baris 'failed' sebelumnya agar aman untuk retry.
+    */
+    async function beginExternalActionLog({
+        userId,
+        approval,
+        externalActionType,
+        isDemoMode = false,
+        recipientEmail = null,
+        previousFailedAction = null,
+    }) {
+        const businessAssetId =
+            approval.target_entity_type === 'business_asset'
+                ? approval.target_entity_id
+                : null;
+
+        if (previousFailedAction) {
+            const { data, error } = await db
+                .from('external_actions')
+                .update({
+                    business_asset_id: businessAssetId,
+                    is_demo_mode: Boolean(isDemoMode),
+                    execution_status: 'pending',
+                    recipient_email: recipientEmail,
+                    published_url: null,
+                    exported_file_url: null,
+                    error_message: null,
+                    executed_at: null,
+                })
+                .eq('id', previousFailedAction.id)
+                .eq('user_id', userId)
+                .select('*')
+                .single();
+
+            if (error) {
+                throw new AppError('Gagal memperbarui log percobaan ulang aksi eksternal', {
+                    statusCode: 500,
+                    code: 'EXTERNAL_ACTION_RETRY_INIT_ERROR',
+                    details: error.message,
+                });
+            }
+            return data;
+        }
+
+        const { data, error } = await db
+            .from('external_actions')
+            .insert({
+                user_id: userId,
+                approval_request_id: approval.id,
+                business_asset_id: businessAssetId,
+                action_type: externalActionType,
+                is_demo_mode: Boolean(isDemoMode),
+                execution_status: 'pending',
+                recipient_email: recipientEmail,
+            })
+            .select('*')
+            .single();
+
+        if (error) {
+            throw new AppError('Gagal mencatat inisialisasi aksi eksternal', {
+                statusCode: 500,
+                code: 'EXTERNAL_ACTION_INSERT_ERROR',
+                details: error.message,
+            });
+        }
+
+        return data;
+    }
+
+    /**
+    * Helper internal: menandai external_actions sebagai 'success' atau 'failed'
+    * beserta URL hasil eksekusi (published_url / exported_file_url).
+    */
+    async function finalizeExternalActionLog(
+        actionLogId,
+        userId,
+        {
+            status,
+            publishedUrl = null,
+            exportedFileUrl = null,
+            errorMessage = null,
+        }
+    ) {
+        const { data, error } = await db
+            .from('external_actions')
+            .update({
+                execution_status: status,
+                ...(publishedUrl !== null ? { published_url: publishedUrl } : {}),
+                ...(exportedFileUrl !== null ? { exported_file_url: exportedFileUrl } : {}),
+                error_message: errorMessage,
+                executed_at: new Date().toISOString(),
+            })
+            .eq('id', actionLogId)
+            .eq('user_id', userId)
+            .select('*')
+            .single();
+
+        if (error) {
+            throw new AppError('Gagal memperbarui status akhir aksi eksternal', {
+                statusCode: 500,
+                code: 'EXTERNAL_ACTION_FINALIZE_ERROR',
+                details: error.message,
+            });
+        }
+
+        return data;
+    }
+
+    /**
+    * Eksekusi Tingkat 2: export_asset_file
+    * Merender proposal_pdf menjadi PDF atau portfolio_html menjadi file HTML,
+    * mengunggahnya ke bucket privat 'exported-assets', dan menghasilkan Signed URL.
+    */
+    async function executeExportAssetFile({ user, verifiedApproval }) {
+        const { approval, target: asset, previousFailedAction } = verifiedApproval;
+
+        if (!['proposal_pdf', 'portfolio_html'].includes(asset.asset_type)) {
+            throw new AppError(
+                `Tipe aset "${asset.asset_type}" tidak mendukung ekspor berkas`,
+                {
+                    statusCode: 400,
+                    code: 'UNSUPPORTED_EXPORT_ASSET_TYPE',
+                }
+            );
+        }
+
+        const actionLog = await beginExternalActionLog({
+            userId: user.id,
+            approval,
+            externalActionType: 'export_file',
+            isDemoMode: Boolean(user.is_demo),
+            previousFailedAction,
+        });
+
+        try {
+            let fileBuffer;
+            let extension;
+            let contentType;
+
+            if (asset.asset_type === 'proposal_pdf') {
+                let linkedPlan = null;
+                if (asset.business_plan_id) {
+                    try {
+                        linkedPlan = await planSvc.getPlanById(user.id, asset.business_plan_id);
+                    } catch {
+                        linkedPlan = null;
+                    }
+                }
+
+                fileBuffer = await pdfSvc.renderProposalPdfBuffer({
+                    asset,
+                    businessPlan: linkedPlan,
+                    userProfile: user,
+                });
+                extension = 'pdf';
+                contentType = 'application/pdf';
+            } else {
+                fileBuffer = pdfSvc.renderHtmlExportBuffer({ asset });
+                extension = 'html';
+                contentType = 'text/html; charset=utf-8';
+            }
+
+            const uploadResult = await storageSvc.uploadPrivateExport({
+                userId: user.id,
+                assetId: asset.id,
+                versionNumber: asset.version_number ?? 1,
+                fileBuffer,
+                extension,
+                contentType,
+            });
+
+            const nextAssetStatus =
+                asset.status === 'approved' ? 'finalized' : asset.status;
+
+            const { data: updatedAsset, error: assetUpdateErr } = await db
+                .from('business_assets')
+                .update({
+                    file_url: uploadResult.path,
+                    status: nextAssetStatus,
+                })
+                .eq('id', asset.id)
+                .eq('user_id', user.id)
+                .select('*')
+                .single();
+
+            if (assetUpdateErr) {
+                throw new AppError('Gagal memperbarui metadata berkas pada aset bisnis', {
+                    statusCode: 500,
+                    code: 'ASSET_FILE_URL_UPDATE_ERROR',
+                    details: assetUpdateErr.message,
+                });
+            }
+
+            const completedLog = await finalizeExternalActionLog(actionLog.id, user.id, {
+                status: 'success',
+                exportedFileUrl: uploadResult.path,
+            });
+
+            return {
+                external_action: completedLog,
+                asset: updatedAsset,
+                download: {
+                    format: extension,
+                    bucket: uploadResult.bucket,
+                    storage_path: uploadResult.path,
+                    signed_url: uploadResult.signedUrl,
+                    expires_in_seconds: uploadResult.expiresInSeconds,
+                },
+            };
+        } catch (err) {
+            await finalizeExternalActionLog(actionLog.id, user.id, {
+                status: 'failed',
+                errorMessage: err.message,
+            }).catch(() => {});
+
+            throw err;
+        }
+    }
+
+    /**
+    * Eksekusi Tingkat 3: publish_portfolio
+    * Mengunggah HTML portofolio ke bucket publik 'published-portfolios',
+    * mengubah status business_assets menjadi 'published', dan mencatat external_actions.
+    */
+    async function executePublishPortfolio({ 
+        user, 
+        verifiedApproval,
+        publicBaseUrl = null, 
+    }) {
+        const { approval, target: asset, previousFailedAction } = verifiedApproval;
+
+        if (asset.asset_type !== 'portfolio_html') {
+            throw new AppError(
+                `Hanya aset bertipe "portfolio_html" yang dapat dipublikasikan (ditemukan "${asset.asset_type}")`,
+                {
+                statusCode: 400,
+                code: 'UNSUPPORTED_PUBLISH_ASSET_TYPE',
+                }
+            );
+        }
+
+        const actionLog = await beginExternalActionLog({
+            userId: user.id,
+            approval,
+            externalActionType: 'publish_portfolio',
+            isDemoMode: Boolean(user.is_demo),
+            previousFailedAction,
+        });
+
+        try {
+            const wrappedHtmlBuffer = pdfSvc.renderHtmlExportBuffer({ asset });
+
+            const uploadResult = await storageSvc.uploadPublicPortfolio({
+                userId: user.id,
+                assetId: asset.id,
+                versionNumber: asset.version_number ?? 1,
+                htmlContent: wrappedHtmlBuffer,
+            });
+
+            const normalizedBaseUrl = publicBaseUrl
+                ? String(publicBaseUrl).replace(/\/+$/, '')
+                : null;
+            const viewerUrl = normalizedBaseUrl
+                ? `${normalizedBaseUrl}/api/public/portfolios/${asset.id}`
+                : uploadResult.publicUrl;
+
+            const { data: updatedAsset, error: assetUpdateErr } = await db
+                .from('business_assets')
+                .update({
+                    status: 'published',
+                    file_url: viewerUrl,
+                })
+                .eq('id', asset.id)
+                .eq('user_id', user.id)
+                .select('*')
+                .single();
+
+            if (assetUpdateErr) {
+                throw new AppError('Gagal memperbarui status publikasi aset portofolio', {
+                    statusCode: 500,
+                    code: 'PORTFOLIO_STATUS_UPDATE_ERROR',
+                    details: assetUpdateErr.message,
+                });
+            }
+
+            const completedLog = await finalizeExternalActionLog(actionLog.id, user.id, {
+                status: 'success',
+                publishedUrl: viewerUrl,
+            });
+
+            return {
+                external_action: completedLog,
+                asset: updatedAsset,
+                published: {
+                    bucket: uploadResult.bucket,
+                    storage_path: uploadResult.path,
+                    public_url: viewerUrl,
+                    storage_public_url: uploadResult.publicUrl,
+                },
+            };
+        } catch (err) {
+            await finalizeExternalActionLog(actionLog.id, user.id, {
+                status: 'failed',
+                errorMessage: err.message,
+            }).catch(() => {});
+
+            throw err;
+        }
+    }
+
+    /**
+    * Eksekusi Tingkat 3: send_pitch_email
+    * Memeriksa kuota harian (429), membelokkan penerima ke DEMO_TEST_EMAIL jika is_demo=true,
+    * mengirim email via Brevo API, dan mencatat ke external_actions.
+    */
+    async function executeSendPitchEmail({ user, verifiedApproval, overrides = {} }) {
+        const { approval, target: asset, previousFailedAction } = verifiedApproval;
+
+        if (asset.asset_type !== 'pitch_draft') {
+            throw new AppError(
+                `Hanya aset bertipe "pitch_draft" yang dapat dikirim sebagai email penawaran (ditemukan "${asset.asset_type}")`,
+                {
+                    statusCode: 400,
+                    code: 'UNSUPPORTED_EMAIL_ASSET_TYPE',
+                }
+            );
+        }
+
+        const approvedMeta = approval.payload_snapshot?.action_metadata ?? {};
+        const approvedRecipient = approvedMeta.recipient_email;
+
+        if (!approvedRecipient) {
+            throw new AppError(
+                'Metadata alamat penerima (recipient_email) tidak ditemukan pada snapshot persetujuan',
+                {
+                    statusCode: 400,
+                    code: 'MISSING_APPROVED_RECIPIENT',
+                }
+            );
+        }
+
+        if (
+            overrides.recipient_email &&
+            overrides.recipient_email.toLowerCase() !== approvedRecipient.toLowerCase()
+        ) {
+            throw new AppError(
+                'Alamat penerima eksekusi tidak boleh berbeda dari alamat yang telah disetujui di Approval Center',
+                {
+                    statusCode: 409,
+                    code: 'RECIPIENT_MISMATCH_WITH_APPROVAL',
+                }
+            );
+        }
+
+        // Cek kuota email harian & belokkan ke DEMO_TEST_EMAIL jika akun demo
+        const recipientInfo = await guardSvc.verifyEmailQuotaAndResolveRecipient({
+            user,
+            requestedRecipientEmail: approvedRecipient,
+        });
+
+        const emailSubject =
+            overrides.email_subject ||
+            approvedMeta.email_subject ||
+            asset.title ||
+            'Penawaran Layanan Digital';
+
+        const actionLog = await beginExternalActionLog({
+            userId: user.id,
+            approval,
+            externalActionType: 'send_email',
+            isDemoMode: recipientInfo.isDemoMode,
+            recipientEmail: recipientInfo.resolvedRecipientEmail,
+            previousFailedAction,
+        });
+
+        try {
+            const sendResult = await emailSvc.sendPitchEmail({
+                toEmail: recipientInfo.resolvedRecipientEmail,
+                toName: approvedMeta.recipient_name,
+                subject: emailSubject,
+                contentBody: asset.content_body,
+                replyToEmail: user.email,
+                replyToName: user.name,
+                isDemoMode: recipientInfo.isDemoMode,
+                originalRecipientEmail: recipientInfo.originalRecipientEmail,
+            });
+
+            const nextAssetStatus =
+                asset.status === 'approved' ? 'finalized' : asset.status;
+
+            const { data: updatedAsset, error: assetUpdateErr } = await db
+                .from('business_assets')
+                .update({ status: nextAssetStatus })
+                .eq('id', asset.id)
+                .eq('user_id', user.id)
+                .select('*')
+                .single();
+
+            if (assetUpdateErr) {
+                throw new AppError('Gagal memperbarui status aset setelah email terkirim', {
+                    statusCode: 500,
+                    code: 'PITCH_ASSET_STATUS_UPDATE_ERROR',
+                    details: assetUpdateErr.message,
+                });
+            }
+
+            const completedLog = await finalizeExternalActionLog(actionLog.id, user.id, {
+                status: 'success',
+            });
+
+            return {
+                external_action: completedLog,
+                asset: updatedAsset,
+                delivery: {
+                    provider: sendResult.provider,
+                    sandbox_simulated: sendResult.sandboxSimulated,
+                    message_id: sendResult.messageId,
+                    recipient_email: recipientInfo.resolvedRecipientEmail,
+                    original_recipient_email: recipientInfo.originalRecipientEmail,
+                    is_demo_redirected: recipientInfo.isDemoMode,
+                    remaining_daily_quota: Math.max(
+                        0,
+                        recipientInfo.dailyLimit - (recipientInfo.sentTodayCount + 1)
+                    ),
+                },
+            };
+        } catch (err) {
+            await finalizeExternalActionLog(actionLog.id, user.id, {
+                status: 'failed',
+                errorMessage: err.message,
+            }).catch(() => {});
+
+            throw err;
+        }
+    }
+
+    /**
+    * Mengambil riwayat eksekusi aksi eksternal milik user (GET /api/executions).
+    */
+    async function listExternalActions(userId, { actionType, executionStatus } = {}) {
+        let query = db
+            .from('external_actions')
+            .select('*')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false });
+
+        if (actionType) {
+            query = query.eq('action_type', actionType);
+        }
+        if (executionStatus) {
+            query = query.eq('execution_status', executionStatus);
+        }
+
+        const { data, error } = await query;
+
+        if (error) {
+            throw new AppError('Gagal mengambil riwayat aksi eksternal', {
+                statusCode: 500,
+                code: 'EXTERNAL_ACTIONS_LIST_ERROR',
+                details: error.message,
+            });
+        }
+
+        return data ?? [];
+    }
+
+    return {
+        beginExternalActionLog,
+        finalizeExternalActionLog,
+        executeExportAssetFile,
+        executePublishPortfolio,
+        executeSendPitchEmail,
+        listExternalActions,
+    };
+}
+
+export const executionService = createExecutionService();
