@@ -13,6 +13,8 @@ import agentRoutes from './routes/agentRoutes.js';
 import planRoutes from './routes/planRoutes.js';
 import assetRoutes from './routes/assetRoutes.js';
 import approvalRoutes from './routes/approvalRoutes.js';
+import executionRoutes from './routes/executionRoutes.js';
+import publicRoutes from './routes/publicRoutes.js';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
 import { sendSuccess } from './utils/apiResponse.js';
 
@@ -54,7 +56,13 @@ app.use('/api/assets', assetRoutes);
 // 7. Approval Routes
 app.use('/api/approvals', approvalRoutes);
 
-// 8. 404 & Centralized Error Handler (WAJIB paling bawah)
+// 8. Execution Routes
+app.use('/api/executions', executionRoutes);
+
+// 9. Public Routes
+app.use('/api/public', publicRoutes);
+
+// 10. 404 & Centralized Error Handler (WAJIB paling bawah)
 app.use(notFoundHandler);
 app.use(errorHandler);
 
