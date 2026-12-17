@@ -16,7 +16,7 @@ export default function TaskList({ tasks, onToggle }: TaskListProps) {
 
   return (
     <Card
-      title="Task List"
+      title="Daftar Tugas"
       eyebrowInline
       index={3}
       badge={
@@ -35,7 +35,7 @@ export default function TaskList({ tasks, onToggle }: TaskListProps) {
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button size="sm" onClick={() => setEditing((v) => !v)} aria-pressed={editing}>
-          {editing ? 'Selesai' : 'Edit Checklist'}
+          {editing ? 'Selesai' : 'Edit Daftar Tugas'}
         </Button>
         {editing ? (
           <p className="text-xs text-slate-600">Centang manual jika kamu sudah mengerjakannya sendiri.</p>

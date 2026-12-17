@@ -74,6 +74,7 @@ export default function PitchDraftCard({ asset, status, index, onSave, onRequest
       <AssetActions
         editing={ed.editing}
         saving={ed.saving}
+        dirty={ed.dirty}
         status={status}
         requestLabel="Ajukan Kirim →"
         onEdit={ed.start}

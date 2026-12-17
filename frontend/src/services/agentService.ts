@@ -12,9 +12,33 @@ let counter = 0;
 
 const nextId = () => `msg-${Date.now()}-${counter++}`;
 const gen = (userId: string) => generations.get(userId) ?? 0;
+const sessionKey = (userId: string) => `sb_agent_session_${userId}`;
+
+function readSession(userId: string): AgentSession | null {
+  try {
+    const raw = localStorage.getItem(sessionKey(userId));
+    if (!raw) return null;
+    const session = JSON.parse(raw) as AgentSession;
+    if (!Array.isArray(session.messages) || !Array.isArray(session.steps) || !Array.isArray(session.tasks)) return null;
+    return {
+      ...session,
+      typing: false,
+      steps: session.steps.map((item) =>
+        item.status === 'running' ? { ...item, status: 'failed', label: 'Terhenti · Coba lagi' } : item,
+      ),
+    };
+  } catch {
+    return null;
+  }
+}
 
 function commit(userId: string, next: AgentSession) {
   sessions.set(userId, next);
+  try {
+    localStorage.setItem(sessionKey(userId), JSON.stringify(next));
+  } catch {
+    // Sesi tetap berjalan selama tab ini masih terbuka.
+  }
   listeners.forEach((l) => l());
 }
 function patch(userId: string, fn: (s: AgentSession) => AgentSession) {
@@ -124,7 +148,7 @@ export const agentService = {
   getSession(userId: string, isDemo: boolean): AgentSession {
     let s = sessions.get(userId);
     if (!s) {
-      s = isDemo ? createDemoSession() : createFreshSession();
+      s = readSession(userId) ?? (isDemo ? createDemoSession() : createFreshSession());
       sessions.set(userId, s);
     }
     return s;

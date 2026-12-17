@@ -4,9 +4,27 @@ import VersionHistory, { type Version } from "../../components/saved-projects/Ve
 import ActionResultPanel from "../../components/saved-projects/ActionResultPanel";
 import "../../index.css"; 
 import DashboardLayout from '../../components/layout/DashboardLayout';
-import { getGreeting } from '../../lib/Greeting';
 import { useAuth } from '../../context/useAuth';
 
+function readStoredVersions(key: string): Version[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return INITIAL;
+    const value = JSON.parse(raw) as Version[];
+    return Array.isArray(value) && value.length > 0 ? value : INITIAL;
+  } catch {
+    return INITIAL;
+  }
+}
+
+function readStoredUndo(key: string): Version[] | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as Version[] : null;
+  } catch {
+    return null;
+  }
+}
 
 
 
@@ -25,8 +43,22 @@ const INITIAL: Version[] = [
 ];
 
 export default function SavedProjectPage() {
-  const [versions, setVersions] = useState(INITIAL);
-  const [undo, setUndo] = useState<Version[] | null>(null);
+  const { user } = useAuth();
+  const userId = user?.id ?? 'guest';
+  const versionsKey = `sb_saved_projects_versions_${userId}`;
+  const undoKey = `sb_saved_projects_undo_${userId}`;
+  const [versions, setVersions] = useState(() => readStoredVersions(versionsKey));
+  const [undo, setUndo] = useState<Version[] | null>(() => readStoredUndo(undoKey));
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(versionsKey, JSON.stringify(versions));
+      if (undo) localStorage.setItem(undoKey, JSON.stringify(undo));
+      else localStorage.removeItem(undoKey);
+    } catch {
+      // The current page state remains available if browser storage is unavailable.
+    }
+  }, [undo, undoKey, versions, versionsKey]);
 
   useEffect(() => {
     if (!undo) return;
@@ -41,13 +73,12 @@ export default function SavedProjectPage() {
     setUndo(versions);
     setVersions([{ version: versions[0].version + 1, note: `dipulihkan dari v${from}`, date }, ...versions]);
   };
-    const { user } = useAuth();
-   const firstName = user?.fullName?.split(' ')[0] ?? 'Pengguna';
+  const firstName = user?.fullName?.split(' ')[0] ?? 'Pengguna';
 
   return (
      <DashboardLayout
-          title={`Selamat ${getGreeting()}, ${firstName}!`}
-          subtitle="From Digital Skills to Economic Opportunities.">
+          title="Proyek Tersimpan"
+          subtitle={`Ringkasan progres SkillBridge untuk ${firstName}.`}>
 
     <div className="sp">
       <div className="sp-grid sp-grid--projects">

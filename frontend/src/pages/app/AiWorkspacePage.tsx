@@ -4,9 +4,15 @@ import ContextCard from '../../components/ai-workspace/ContextCard';
 import OutputCard from '../../components/ai-workspace/OutputCard';
 import TaskList from '../../components/ai-workspace/TaskList';
 import DashboardLayout from '../../components/layout/DashboardLayout';
+import ApprovalModal from '../../components/ui/ApprovalModal';
+import Button from '../../components/ui/Button';
+import EmptyState from '../../components/ui/EmptyState';
+import { Icon } from '../../components/ui/Icons';
+import { CARD } from '../../components/ui/Styles';
 import { useAuth } from '../../context/useAuth';
 import { PENDING_APPROVALS } from '../../data/dashboardData';
 import { useAgentExecution } from '../../hooks/useAgentExecution';
+import { useState } from 'react';
 
 function PageSkeleton() {
   return (
@@ -23,6 +29,7 @@ function PageSkeleton() {
 export default function AiWorkspacePage() {
   const { user } = useAuth();
   const ai = useAgentExecution();
+  const [resetOpen, setResetOpen] = useState(false);
   const { session, context } = ai;
 
   const name = user?.fullName ?? 'Pengguna';
@@ -34,16 +41,27 @@ export default function AiWorkspacePage() {
 
   return (
     <DashboardLayout
-      title="AI Workspace"
-      subtitle="Agen AI-mu, partner produktivitasmu."
+      title="Ruang Kerja AI"
+      subtitle="Agen AI-mu, rekan produktivitasmu."
       pendingApprovals={PENDING_APPROVALS}
     >
       {!context ? (
-        <PageSkeleton />
+        ai.contextError ? (
+          <div className={CARD}>
+            <EmptyState
+              icon={<Icon name="sparkle" className="h-6 w-6 text-slate-950" />}
+              title="Konteks agen belum bisa dimuat"
+              description="Percakapan dan progres sesi tetap tersimpan. Periksa koneksi, lalu coba lagi."
+              action={<Button variant="primary" onClick={ai.reloadContext}>Coba lagi</Button>}
+            />
+          </div>
+        ) : (
+          <PageSkeleton />
+        )
       ) : (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
-            <AgentHeader working={ai.working} onReset={ai.reset} />
+            <AgentHeader working={ai.working} onReset={() => setResetOpen(true)} />
             <ChatPanel
               messages={session.messages}
               typing={session.typing}
@@ -67,7 +85,7 @@ export default function AiWorkspacePage() {
               <OutputCard
                 report={
                   analysis
-                    ? { title: 'Skill Analysis Report', summary: `${analysis.strength} ${analysis.overlap}` }
+                    ? { title: 'Laporan Analisis Skill', summary: `${analysis.strength} ${analysis.overlap}` }
                     : null
                 }
               />
@@ -75,6 +93,18 @@ export default function AiWorkspacePage() {
           </div>
         </div>
       )}
+      <ApprovalModal
+        open={resetOpen}
+        tone="danger"
+        title="Mulai ulang sesi agen?"
+        description="Percakapan dan progres sesi ini akan direset. Progres yang sudah tersimpan tetap dapat dilihat di halaman terkait."
+        confirmLabel="Mulai ulang"
+        onConfirm={() => {
+          ai.reset();
+          setResetOpen(false);
+        }}
+        onClose={() => setResetOpen(false)}
+      />
     </DashboardLayout>
   );
 }

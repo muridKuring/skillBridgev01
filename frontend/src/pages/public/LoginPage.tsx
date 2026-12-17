@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/layout/AuthLayout';
 import { useAuth } from '../../context/useAuth';
+import { getAuthErrorMessage } from '../../services/authServices';
 
 const INPUT =
   'w-full px-4 py-2.5 text-sm rounded-lg border-2 border-slate-900 bg-[#FAF6EE] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2563EB]';
@@ -24,13 +25,15 @@ export default function LoginPage() {
       await login(email, password);
       navigate('/dashboard');
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal masuk. Periksa kembali email dan kata sandi.');
+      setErrorMsg(getAuthErrorMessage(err, 'login'));
     } finally {
       setLoading(false);
     }
   };
 
   const handleDemoLogin = () => {
+    if (loading) return;
+    setLoading(true);
     loginAsDemo();
     navigate('/dashboard');
   };
@@ -49,10 +52,11 @@ export default function LoginPage() {
         <p className="text-sm text-slate-700 mb-4">Coba seluruh alur Skill-to-Service tanpa mendaftar</p>
         <button
           type="button"
+          disabled={loading}
           onClick={handleDemoLogin}
-          className="w-full py-2.5 px-4 bg-white hover:bg-slate-50 text-slate-900 font-bold text-sm rounded-lg border-2 border-slate-900 shadow-[3px_3px_0px_#0f172a] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer"
+          className="w-full py-2.5 px-4 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-900 font-bold text-sm rounded-lg border-2 border-slate-900 shadow-[3px_3px_0px_#0f172a] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer"
         >
-          Masuk sebagai Alex Morgan (Demo) →
+          {loading ? 'Memproses...' : 'Masuk sebagai Alex Morgan (Demo) →'}
         </button>
       </div>
     </section>

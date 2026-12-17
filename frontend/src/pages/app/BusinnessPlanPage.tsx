@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout';
+import ApprovalModal from '../../components/ui/ApprovalModal';
 import PriceSimulator from '../../components/business-plan/PriceSimulator';
 import PricingCard from '../../components/business-plan/PricingCard';
 import ServiceChecklist from '../../components/business-plan/ServiceChecklist';
@@ -38,6 +39,7 @@ function Skeleton() {
 export default function BusinessPlanPage() {
   const sim = usePricingSimulator();
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [confirmRevert, setConfirmRevert] = useState(false);
 
   const notify = useCallback(
     (tone: ToastState['tone'], message: string) => setToast({ id: Date.now(), tone, message }),
@@ -93,12 +95,12 @@ export default function BusinessPlanPage() {
             title="Belum ada rencana bisnis"
             description={
               sim.status === 'no-analysis'
-                ? 'Rencana disusun dari ide layanan. Lengkapi dan analisis Skill Profile dulu.'
-                : 'Pilih satu ide layanan di halaman Opportunities, lalu rencananya muncul di sini.'
+                ? 'Rencana disusun dari ide layanan. Lengkapi dan analisis Profil Skill terlebih dahulu.'
+                : 'Pilih satu ide layanan di halaman Peluang, lalu rencananya muncul di sini.'
             }
             action={
               <Button variant="primary" to={sim.status === 'no-analysis' ? '/skill-profile' : '/opportunities'}>
-                {sim.status === 'no-analysis' ? 'Buka Skill Profile →' : 'Buka Opportunities →'}
+                {sim.status === 'no-analysis' ? 'Buka Profil Skill →' : 'Buka Peluang →'}
               </Button>
             }
           />
@@ -134,7 +136,7 @@ export default function BusinessPlanPage() {
                 saving={sim.saving}
                 onToggle={sim.toggleItem}
                 onSave={handleSave}
-                onRevert={sim.revert}
+                onRevert={() => setConfirmRevert(true)}
               />
               <PriceSimulator
                 tier={tier}
@@ -150,6 +152,19 @@ export default function BusinessPlanPage() {
           </>
         )
       )}
+
+      <ApprovalModal
+        open={confirmRevert}
+        tone="danger"
+        title="Kembalikan perubahan?"
+        description="Perubahan checklist dan simulasi yang belum disimpan akan diganti dengan versi tersimpan."
+        confirmLabel="Kembalikan"
+        onConfirm={() => {
+          sim.revert();
+          setConfirmRevert(false);
+        }}
+        onClose={() => setConfirmRevert(false)}
+      />
 
       {toast && <Toast key={toast.id} tone={toast.tone} message={toast.message} onClose={closeToast} />}
     </DashboardLayout>

@@ -21,10 +21,11 @@ const TONE: Record<StepStatus, BadgeTone> = {
 
 interface ExecutionItemProps {
   step: ExecutionStep;
+  retrying?: boolean;
   onRetry?: (id: string) => void;
 }
 
-export default function ExecutionItem({ step, onRetry }: ExecutionItemProps) {
+export default function ExecutionItem({ step, retrying = false, onRetry }: ExecutionItemProps) {
   const icon = ICON[step.status];
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-300 py-3 last:border-b-0">
@@ -45,8 +46,8 @@ export default function ExecutionItem({ step, onRetry }: ExecutionItemProps) {
 
       <div className="flex shrink-0 items-center gap-2">
         {step.status === 'failed' && onRetry && (
-          <Button size="sm" onClick={() => onRetry(step.id)}>
-            Coba lagi
+          <Button size="sm" loading={retrying} disabled={retrying} onClick={() => onRetry(step.id)}>
+            {retrying ? 'Mencoba…' : 'Coba lagi'}
           </Button>
         )}
         {step.status === 'waiting' && (

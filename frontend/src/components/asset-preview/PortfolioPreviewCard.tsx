@@ -64,6 +64,7 @@ export default function PortfolioPreviewCard({ asset, status, index, onSave, onR
       <AssetActions
         editing={ed.editing}
         saving={ed.saving}
+        dirty={ed.dirty}
         status={status}
         requestLabel="Ajukan Publikasi →"
         onEdit={ed.start}

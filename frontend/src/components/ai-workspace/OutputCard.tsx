@@ -17,7 +17,7 @@ function DocIcon() {
 
 export default function OutputCard({ report }: OutputCardProps) {
   return (
-    <Card title="Output" eyebrowInline index={4}>
+    <Card title="Hasil" eyebrowInline index={4}>
       {report ? (
         <>
           <div className="rounded-xl border-2 border-slate-900 bg-[#FAF6EE] p-3.5">
@@ -30,7 +30,7 @@ export default function OutputCard({ report }: OutputCardProps) {
             <p className="mt-1 text-sm text-slate-700">{report.summary}</p>
           </div>
           <Button variant="info" to="/skill-profile" className="mt-4 w-full">
-            View Output →
+            Lihat Hasil →
           </Button>
         </>
       ) : (
@@ -39,7 +39,7 @@ export default function OutputCard({ report }: OutputCardProps) {
           description="Jalankan Analisis Skill dulu, lalu laporannya muncul di sini."
           action={
             <Button variant="primary" to="/skill-profile" size="sm">
-              Buka Skill Profile →
+              Buka Profil Skill →
             </Button>
           }
         />

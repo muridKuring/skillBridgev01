@@ -88,7 +88,7 @@ export default function ApprovalCenterPage() {
 
   return (
     <DashboardLayout
-      title="Approval Center"
+      title="Pusat Persetujuan"
       subtitle={`${ap.loading ? 'Memuat' : `${pending} menunggu`} · Tingkat 1 otomatis, Tingkat 2 & 3 perlu persetujuan.`}
     >
       {ap.loading ? (
@@ -97,7 +97,7 @@ export default function ApprovalCenterPage() {
         <div className={CARD}>
           <EmptyState
             icon={icon}
-            title="Approval Center belum bisa dimuat"
+            title="Pusat Persetujuan belum bisa dimuat"
             description="Koneksi bermasalah. Coba muat ulang sebentar lagi."
             action={
               <Button variant="primary" onClick={ap.reload}>
@@ -111,12 +111,11 @@ export default function ApprovalCenterPage() {
           {ap.approvals.length === 0 ? (
             <div className={CARD}>
               <EmptyState
-                icon={icon}
                 title="Tidak ada yang menunggu persetujuan"
-                description="Aset yang kamu ajukan dari Asset Preview akan muncul di sini untuk ditinjau."
+                description="Aset yang kamu ajukan dari Pratinjau Aset akan muncul di sini untuk ditinjau."
                 action={
                   <Button variant="primary" to="/asset-preview">
-                    Buka Asset Preview →
+                    Buka Pratinjau Aset →
                   </Button>
                 }
               />
@@ -148,7 +147,7 @@ export default function ApprovalCenterPage() {
         description={
           isSend
             ? `Email ke ${ap.assets?.pitch.to ?? 'penerima'} akan dikirim dan tidak bisa ditarik.`
-            : 'Permintaan ini tidak akan dijalankan. Kamu bisa mengajukannya lagi dari Asset Preview.'
+            : 'Permintaan ini tidak akan dijalankan. Kamu bisa mengajukannya lagi dari Pratinjau Aset.'
         }
         warning={isSend ? 'Pastikan penerima, subjek, dan isi pesan sudah benar.' : undefined}
         confirmLabel={isSend ? 'Ya, kirim email' : 'Ya, tolak'}

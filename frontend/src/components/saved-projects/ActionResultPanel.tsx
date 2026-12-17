@@ -13,7 +13,7 @@ export default function ActionResultPanel({ pending, to }: { pending: number; to
         {pending > 0 && <span className="sp-badge sp-badge--red">{pending} Menunggu</span>}
         <hr />
         <Link to={to} className="sp-btn sp-btn--yellow">
-          Buka Approval Center <span className="sp-arrow" aria-hidden="true">→</span>
+          Buka Pusat Persetujuan <span className="sp-arrow" aria-hidden="true">→</span>
         </Link>
       </div>
     </section>

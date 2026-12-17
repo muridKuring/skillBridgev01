@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { RequestStatus } from '../../types/asset';
+import ApprovalModal from '../ui/ApprovalModal';
 import Button from '../ui/Button';
 
 interface AssetActionsProps {
   editing: boolean;
   saving: boolean;
+  dirty: boolean;
   status: RequestStatus;
   requestLabel: string;
   onEdit: () => void;
@@ -17,6 +20,7 @@ interface AssetActionsProps {
 export default function AssetActions({
   editing,
   saving,
+  dirty,
   status,
   requestLabel,
   onEdit,
@@ -24,13 +28,16 @@ export default function AssetActions({
   onSave,
   onRequest,
 }: AssetActionsProps) {
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
   return (
+    <>
     <div className="mt-auto border-t border-slate-300 pt-4">
       {!editing && status === 'pending' && (
         <p role="status" className="mb-3 text-xs text-slate-700">
           Menunggu persetujuan di{' '}
           <Link to="/approval-center" className="font-extrabold text-slate-950 underline underline-offset-4">
-            Approval Center
+            Pusat Persetujuan
           </Link>
           .
         </p>
@@ -44,7 +51,7 @@ export default function AssetActions({
       <div className="grid grid-cols-2 gap-3">
         {editing ? (
           <>
-            <Button onClick={onCancel} disabled={saving}>
+            <Button onClick={() => dirty ? setConfirmCancel(true) : onCancel()} disabled={saving}>
               Batal
             </Button>
             <Button variant="primary" onClick={onSave} loading={saving}>
@@ -61,5 +68,18 @@ export default function AssetActions({
         )}
       </div>
     </div>
+    <ApprovalModal
+      open={confirmCancel}
+      tone="danger"
+      title="Buang perubahan?"
+      description="Perubahan yang belum disimpan pada draf ini akan dihapus."
+      confirmLabel="Buang perubahan"
+      onConfirm={() => {
+        onCancel();
+        setConfirmCancel(false);
+      }}
+      onClose={() => setConfirmCancel(false)}
+    />
+    </>
   );
 }

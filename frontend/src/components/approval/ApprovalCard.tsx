@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAuth } from '../../context/useAuth';
 import type { Approval, ApprovalDecision, EmailQuota } from '../../types/approval';
 import type { Asset } from '../../types/asset';
 import { formatStamp } from '../../utils/formatDate';
@@ -21,7 +22,15 @@ interface ApprovalCardProps {
 }
 
 export default function ApprovalCard({ approval, asset, quota, index, busyDecision, locked, onDecide }: ApprovalCardProps) {
-  const [note, setNote] = useState('');
+  const { user } = useAuth();
+  const noteKey = `sb_approval_note_${user?.id ?? 'guest'}_${approval.id}`;
+  const [note, setNote] = useState(() => {
+    try {
+      return localStorage.getItem(noteKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -85,7 +94,14 @@ export default function ApprovalCard({ approval, asset, quota, index, busyDecisi
           placeholder="Opsional…"
           value={note}
           onChange={(e) => {
-            setNote(e.target.value);
+            const next = e.target.value;
+            setNote(next);
+            try {
+              if (next) localStorage.setItem(noteKey, next);
+              else localStorage.removeItem(noteKey);
+            } catch {
+              // Keep the note editable in the current page if storage is unavailable.
+            }
             setError('');
           }}
           error={error}
