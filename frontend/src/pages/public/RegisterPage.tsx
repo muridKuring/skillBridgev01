@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/layout/AuthLayout';
 import { useAuth } from '../../context/useAuth';
-import { getAuthErrorMessage } from '../../services/authServices';
+import { getSupabaseAuthErrorMessage } from '../../constants/labels';
 
 const INPUT =
   'w-full px-4 py-2.5 text-sm rounded-md border-2 border-slate-900 bg-[#FAF6EE] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2563EB]';
@@ -22,12 +22,38 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
+
+  const redirectTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
+    if (redirectTimerRef.current !== null) {
+      window.clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
+
     setErrorMsg('');
     setSuccessMsg('');
+    setNeedsConfirmation(false);
 
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+
+    if (!trimmedName) {
+      setErrorMsg('Nama lengkap wajib diisi.');
+      return;
+    }
     if (password.length < 8) {
       setErrorMsg('Kata sandi minimal harus 8 karakter.');
       return;
@@ -37,23 +63,35 @@ export default function RegisterPage() {
       return;
     }
     if (!agreed) {
-      setErrorMsg('Kamu harus menyetujui Syarat & Ketentuan serta Kebijakan Privasi.');
+      setErrorMsg('Anda harus menyetujui Syarat & Ketentuan serta Kebijakan Privasi.');
       return;
     }
 
     setLoading(true);
     try {
-      await register({
-        fullName,
-        email,
+      const result = await register({
+        fullName: trimmedName,
+        email: trimmedEmail,
         educationStatus,
         whatsapp: '',
         password,
       });
-      setSuccessMsg('Pendaftaran berhasil! Mengarahkan ke halaman masuk...');
-      setTimeout(() => navigate('/login'), 1500);
+
+      if (result.needsEmailConfirmation) {
+        setNeedsConfirmation(true);
+        setSuccessMsg(
+          'Pendaftaran berhasil! Silakan cek kotak masuk email Anda (termasuk folder Spam) untuk memverifikasi akun sebelum masuk.',
+        );
+        setPassword('');
+        setConfirmPassword('');
+      } else {
+        setSuccessMsg('Pendaftaran berhasil! Mengarahkan ke Beranda...');
+        redirectTimerRef.current = window.setTimeout(() => {
+          navigate('/dashboard', { replace: true });
+        }, 1200);
+      }
     } catch (err: unknown) {
-      setErrorMsg(getAuthErrorMessage(err, 'register'));
+      setErrorMsg(getSupabaseAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -79,7 +117,15 @@ export default function RegisterPage() {
           role="status"
           className="mb-4 p-3 rounded-lg bg-emerald-50 border-2 border-emerald-600 text-emerald-800 text-xs font-semibold"
         >
-          {successMsg}
+          <p>{successMsg}</p>
+          {needsConfirmation && (
+            <Link
+              to="/login"
+              className="inline-block mt-2 underline font-extrabold text-emerald-900 hover:text-emerald-700"
+            >
+              Ke Halaman Masuk →
+            </Link>
+          )}
         </div>
       )}
 
@@ -96,7 +142,7 @@ export default function RegisterPage() {
               autoComplete="name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Alex Morgan"
+              placeholder="Nama lengkap Anda"
               className={INPUT}
             />
           </div>
@@ -117,7 +163,7 @@ export default function RegisterPage() {
             />
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
             <label htmlFor="reg-edu" className={LABEL}>
               Status Pendidikan
             </label>
@@ -144,7 +190,13 @@ export default function RegisterPage() {
                 fill="none"
                 aria-hidden="true"
               >
-                <path d="m1 1.5 5 5 5-5" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <path
+                  d="m1 1.5 5 5 5-5"
+                  stroke="#0f172a"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             </div>
           </div>

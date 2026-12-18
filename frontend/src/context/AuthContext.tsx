@@ -1,89 +1,227 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import { authService, type RegisterPayload } from '../services/authServices';
-import { AuthContext, type UserProfile } from './AuthStateContext';
+import { getSupabaseAuthErrorMessage } from '../constants/labels';
+import { ApiError } from '../services/api';
+import {
+  authService,
+  type BackendUser,
+  type RegisterPayload,
+} from '../services/authServices';
+import {
+  AuthContext,
+  type RegisterResult,
+  type UserProfile,
+} from './AuthStateContext';
 
-const DEMO_USER: UserProfile = {
-  id: 'demo-alex-morgan-01',
-  fullName: 'Alex Morgan',
-  email: 'alex.morgan@gmail.com',
-  educationStatus: 'Pelajar',
-  whatsapp: '081234567890',
-  isDemo: true,
-};
+const LEGACY_DEMO_STORAGE_KEY = 'sb_demo_user';
+
+function mapToUserProfile(session: Session, backendUser: BackendUser): UserProfile {
+  const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+  const metaFullName =
+    typeof meta.full_name === 'string'
+      ? meta.full_name
+      : typeof meta.name === 'string'
+        ? meta.name
+        : '';
+  const metaEducation =
+    typeof meta.education_status === 'string'
+      ? meta.education_status
+      : typeof meta.role_or_segment === 'string'
+        ? meta.role_or_segment
+        : '';
+
+  return {
+    id: backendUser.id || session.user.id,
+    fullName:
+      backendUser.name ||
+      metaFullName ||
+      session.user.email?.split('@')[0] ||
+      'Pengguna',
+    email: backendUser.email || session.user.email || '',
+    educationStatus: backendUser.role_or_segment || metaEducation || 'Pelajar',
+    whatsapp: typeof meta.whatsapp === 'string' ? meta.whatsapp : undefined,
+    isDemo: Boolean(backendUser.is_demo),
+    dailyEmailLimit:
+      typeof backendUser.daily_email_limit === 'number'
+        ? backendUser.daily_email_limit
+        : 5,
+  };
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(() => {
-    const savedDemo = localStorage.getItem('sb_demo_user');
-    return savedDemo ? JSON.parse(savedDemo) : null;
-  });
-  const [loading, setLoading] = useState(
-    () => !localStorage.getItem('sb_demo_user'),
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const syncSeqRef = useRef(0);
+  const manualAuthRef = useRef(false);
+
+  const hydrateSession = useCallback(
+    async (
+      session: Session,
+      options: { throwOnError?: boolean } = {},
+    ): Promise<UserProfile | null> => {
+      const currentSeq = ++syncSeqRef.current;
+
+      try {
+        const backendUser = await authService.fetchMe(session.access_token);
+        if (currentSeq !== syncSeqRef.current) return null;
+
+        const profile = mapToUserProfile(session, backendUser);
+        setUser(profile);
+        return profile;
+      } catch (err) {
+        if (currentSeq !== syncSeqRef.current) return null;
+
+        if (err instanceof ApiError && err.status === 401) {
+          await authService.logout().catch(() => {});
+          setUser(null);
+        } else if (options.throwOnError) {
+          await authService.logout().catch(() => {});
+          setUser(null);
+        } else {
+          console.error('[SkillBridge] Gagal menyinkronkan profil backend:', err);
+        }
+
+        if (options.throwOnError) {
+          throw err;
+        }
+        return null;
+      }
+    },
+    [],
   );
 
   useEffect(() => {
-    if (!localStorage.getItem('sb_demo_user')) {
-      supabase.auth.getSession().then(({ data: { session } }) => {
-        if (session?.user) {
-          const meta = session.user.user_metadata || {};
-          setUser({
-            id: session.user.id,
-            fullName: meta.full_name || session.user.email?.split('@')[0] || 'Pengguna',
-            email: session.user.email || '',
-            educationStatus: meta.education_status || 'Mahasiswa',
-            whatsapp: meta.whatsapp || '',
-            isDemo: false,
-          });
-        }
-        setLoading(false);
-      });
+    // Bersihkan sisa sesi demo mock lama dari localStorage
+    try {
+      localStorage.removeItem(LEGACY_DEMO_STORAGE_KEY);
+    } catch {
+      /* abaikan bila storage tidak tersedia */
     }
+
+    let isMounted = true;
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data: { session } }) => {
+        if (!isMounted) return;
+        if (session) {
+          await hydrateSession(session);
+        } else {
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (localStorage.getItem('sb_demo_user')) return;
-      if (session?.user) {
-        const meta = session.user.user_metadata || {};
-        setUser({
-          id: session.user.id,
-          fullName: meta.full_name || session.user.email?.split('@')[0] || 'Pengguna',
-          email: session.user.email || '',
-          educationStatus: meta.education_status || 'Mahasiswa',
-          whatsapp: meta.whatsapp || '',
-          isDemo: false,
-        });
-      } else {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION' || manualAuthRef.current) return;
+
+      if (!session) {
+        syncSeqRef.current += 1;
         setUser(null);
+        setLoading(false);
+        return;
       }
+
+      void hydrateSession(session);
     });
 
-    return () => subscription.unsubscribe();
-  }, []);
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, [hydrateSession]);
 
   const login = async (email: string, password: string) => {
-    localStorage.removeItem('sb_demo_user');
-    await authService.loginWithEmail(email, password);
+    manualAuthRef.current = true;
+    try {
+      const data = await authService.loginWithEmail(email, password);
+      if (!data.session) {
+        throw new Error(
+          'Sesi masuk tidak terbentuk. Pastikan email Anda sudah terverifikasi.',
+        );
+      }
+      await hydrateSession(data.session, { throwOnError: true });
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      throw new Error(getSupabaseAuthErrorMessage(err), { cause: err });
+    } finally {
+      manualAuthRef.current = false;
+    }
   };
 
-  const register = async (payload: RegisterPayload) => {
-    localStorage.removeItem('sb_demo_user');
-    await authService.registerWithEmail(payload);
+  const register = async (payload: RegisterPayload): Promise<RegisterResult> => {
+    manualAuthRef.current = true;
+    try {
+      const data = await authService.registerWithEmail(payload);
+      if (data.session) {
+        await hydrateSession(data.session, { throwOnError: true });
+        return { needsEmailConfirmation: false };
+      }
+      return { needsEmailConfirmation: true };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      throw new Error(getSupabaseAuthErrorMessage(err), { cause: err });
+    } finally {
+      manualAuthRef.current = false;
+    }
   };
 
-  const loginAsDemo = () => {
-    localStorage.setItem('sb_demo_user', JSON.stringify(DEMO_USER));
-    setUser(DEMO_USER);
+  const loginAsDemo = async () => {
+    manualAuthRef.current = true;
+    try {
+      const data = await authService.loginAsDemo();
+      if (!data.session) {
+        throw new Error(
+          'Sesi akun demo gagal dibuat. Periksa konfigurasi akun demo di Supabase.',
+        );
+      }
+      await hydrateSession(data.session, { throwOnError: true });
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      throw new Error(getSupabaseAuthErrorMessage(err), { cause: err });
+    } finally {
+      manualAuthRef.current = false;
+    }
   };
 
   const logout = async () => {
-    localStorage.removeItem('sb_demo_user');
+    syncSeqRef.current += 1;
+    try {
+      localStorage.removeItem(LEGACY_DEMO_STORAGE_KEY);
+    } catch {
+      /* abaikan */
+    }
     setUser(null);
     await authService.logout().catch(() => {});
   };
 
+  const refreshProfile = async () => {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
+      setUser(null);
+      return;
+    }
+    await hydrateSession(data.session);
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, loginAsDemo, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        loginAsDemo,
+        logout,
+        refreshProfile,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
