@@ -1,0 +1,1 @@
+export default function Avatar({name}:{name:string}){return <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-slate-900 bg-[#FFD600] font-extrabold">{name.slice(0,2).toUpperCase()}</span>}
