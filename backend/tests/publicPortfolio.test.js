@@ -115,7 +115,7 @@ describe('Public Portfolio Viewer & Sandbox Headers', () => {
         assert.equal(response.status, 400);
     });
 
-    it('executePublishPortfolio menyimpan viewerUrl sebagai public_url dan tetap mengembalikan storage_public_url', async () => {
+    it('executePublishPortfolio menyimpan viewerUrl sebagai public_url tanpa storage_public_url', async () => {
         const htmlAsset = {
             id: assetId,
             business_plan_id: '11111111-1111-4111-8111-111111111111',
@@ -191,7 +191,8 @@ describe('Public Portfolio Viewer & Sandbox Headers', () => {
 
         const expectedViewerUrl = `http://localhost:5000/api/public/portfolios/${assetId}`;
         assert.equal(result.published.public_url, expectedViewerUrl);
-        assert.equal(result.published.storage_public_url, rawStorageUrl);
+        assert.equal('storage_public_url' in result.published, false);
+        assert.notEqual(result.published.public_url, rawStorageUrl);
         assert.equal(result.asset.file_url, expectedViewerUrl);
         assert.equal(finalizedActionPayload.published_url, expectedViewerUrl);
     });

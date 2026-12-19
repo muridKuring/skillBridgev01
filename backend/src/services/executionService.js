@@ -279,7 +279,7 @@ export function createExecutionService({
                 : null;
             const viewerUrl = normalizedBaseUrl
                 ? `${normalizedBaseUrl}/api/public/portfolios/${asset.id}`
-                : uploadResult.publicUrl;
+                : `/api/public/portfolios/${asset.id}`;
 
             const { data: updatedAsset, error: assetUpdateErr } = await db
                 .from('business_assets')
@@ -312,7 +312,6 @@ export function createExecutionService({
                     bucket: uploadResult.bucket,
                     storage_path: uploadResult.path,
                     public_url: viewerUrl,
-                    storage_public_url: uploadResult.publicUrl,
                 },
             };
         } catch (err) {

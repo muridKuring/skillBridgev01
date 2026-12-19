@@ -6,38 +6,47 @@ import {
     listAssetsQuerySchema,
     updateAssetBodySchema,
 } from '../validators/assetValidator.js';
-import {
-    listAssets,
-    getAssetDetail,
-    updateAssetDetail,
-    getAssetVersions,
-    createAssetRevisionHandler,
-} from '../controllers/assetController.js';
+import { assetService } from '../services/assetService.js';
+import { createAssetController } from '../controllers/assetController.js';
 
-const router = Router();
+export function createAssetRouter({
+    assetSvc = assetService,
+    authMiddleware = requireAuth,
+} = {}) {
+    const router = Router();
+    const controller = createAssetController({ assetSvc });
 
-router.use(requireAuth);
+    router.use(authMiddleware);
 
-router.get('/', validateRequest({ query: listAssetsQuerySchema }), listAssets);
+    router.get('/', validateRequest({ query: listAssetsQuerySchema }), controller.listAssets);
 
-router.get('/:assetId', validateRequest({ params: assetIdParamSchema }), getAssetDetail);
+    router.get('/:assetId', validateRequest({ params: assetIdParamSchema }), controller.getAssetDetail);
 
-router.patch(
-    '/:assetId',
-    validateRequest({ params: assetIdParamSchema, body: updateAssetBodySchema }),
-    updateAssetDetail
-);
+    router.patch(
+        '/:assetId',
+        validateRequest({ params: assetIdParamSchema, body: updateAssetBodySchema }),
+        controller.updateAssetDetail
+    );
 
-router.get(
-    '/:assetId/versions',
-    validateRequest({ params: assetIdParamSchema }),
-    getAssetVersions
-);
+    router.get(
+        '/:assetId/versions',
+        validateRequest({ params: assetIdParamSchema }),
+        controller.getAssetVersions
+    );
 
-router.post(
-    '/:assetId/revisions',
-    validateRequest({ params: assetIdParamSchema }),
-    createAssetRevisionHandler
-);
+    router.get(
+        '/:assetId/download-url',
+        validateRequest({ params: assetIdParamSchema }),
+        controller.getAssetDownloadUrlHandler
+    );
 
-export default router;
+    router.post(
+        '/:assetId/revisions',
+        validateRequest({ params: assetIdParamSchema }),
+        controller.createAssetRevisionHandler
+    );
+
+    return router;
+}
+
+export default createAssetRouter();
