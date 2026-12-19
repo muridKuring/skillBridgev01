@@ -1,17 +1,25 @@
 import type { ServiceIdea } from '../types/opportunity';
 
-/** Hasil riset contoh. Nanti datang dari agen/backend. Harga selalu berlabel ESTIMASI. */
+/** Hasil riset contoh (legacy mock). Akan dihapus setelah seluruh halaman terintegrasi ke backend. */
 export const OPPORTUNITY_IDEAS: ServiceIdea[] = [
   {
     id: 'landing-umkm',
+    skillAnalysisId: null,
     title: 'Landing Page UMKM',
     problem: 'usaha belum punya halaman online.',
     client: 'UMKM kuliner.',
+    fitReason: 'Skill UI/UX dan frontend-mu langsung terpakai untuk satu halaman promosi.',
     assumption: 'pemilik mau membayar.',
+    assumptions: ['pemilik mau membayar.'],
+    marketDataSources: [],
+    hasVerifiedSources: false,
+    rationale: 'Kebutuhan halaman online pada UMKM kuliner mudah dijelaskan ke calon klien.',
     priceMin: 500_000,
     priceMax: 1_500_000,
     confidence: 'Sedang',
+    confidenceLevel: 'medium',
     recommended: true,
+    isSelected: false,
     why: [
       'Skill UI/UX dan frontend-mu langsung terpakai untuk satu halaman promosi.',
       'Kebutuhan halaman online pada UMKM kuliner mudah dijelaskan ke calon klien.',
@@ -21,14 +29,22 @@ export const OPPORTUNITY_IDEAS: ServiceIdea[] = [
   },
   {
     id: 'redesign-ui',
+    skillAnalysisId: null,
     title: 'Redesign UI Aplikasi',
     problem: 'tampilan membingungkan.',
     client: 'startup kampus.',
+    fitReason: 'Cocok dengan pengalamanmu mendesain ulang aplikasi kantin.',
     assumption: 'ada anggaran desain.',
+    assumptions: ['ada anggaran desain.'],
+    marketDataSources: [],
+    hasVerifiedSources: false,
+    rationale: 'Keyakinan rendah karena belum ada data bahwa startup kampus punya anggaran desain.',
     priceMin: 1_000_000,
     priceMax: 2_500_000,
     confidence: 'Rendah',
+    confidenceLevel: 'low',
     recommended: false,
+    isSelected: false,
     why: [
       'Cocok dengan pengalamanmu mendesain ulang aplikasi kantin.',
       'Keyakinan rendah karena belum ada data bahwa startup kampus punya anggaran desain.',
@@ -37,14 +53,22 @@ export const OPPORTUNITY_IDEAS: ServiceIdea[] = [
   },
   {
     id: 'kit-konten',
+    skillAnalysisId: null,
     title: 'Kit Konten Promosi',
     problem: 'promosi tidak konsisten.',
     client: 'toko lokal.',
+    fitReason: 'Memakai kemampuan desain visualmu tanpa perlu menulis kode.',
     assumption: 'butuh konten rutin.',
+    assumptions: ['butuh konten rutin.'],
+    marketDataSources: [],
+    hasVerifiedSources: false,
+    rationale: 'Kebutuhan konten rutin pada toko lokal masih berupa asumsi yang perlu dicek.',
     priceMin: 300_000,
     priceMax: 800_000,
     confidence: 'Sedang',
+    confidenceLevel: 'medium',
     recommended: false,
+    isSelected: false,
     why: [
       'Memakai kemampuan desain visualmu tanpa perlu menulis kode.',
       'Kebutuhan konten rutin pada toko lokal masih berupa asumsi yang perlu dicek.',
