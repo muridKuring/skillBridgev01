@@ -61,7 +61,7 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
         assert.ok(capturedRequest.body.textContent.includes('owner@kopilokal.id'));
     });
 
-    it('executePublishPortfolio mengunggah HTML ke bucket publik, mengubah status ke published, dan mencatat external_actions', async () => {
+    it('executePublishPortfolio mengunggah HTML ke bucket arsip dan mengarahkan public_url ke viewer publik, mengubah status ke published, dan mencatat external_actions', async () => {
         const htmlAsset = {
             id: assetId,
             business_plan_id: planId,
@@ -143,8 +143,15 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
             },
         });
 
+        const expectedViewerUrl = `/api/public/portfolios/${assetId}`;
+
         assert.equal(result.asset.status, 'published');
-        assert.ok(result.published.public_url.includes('/published-portfolios/'));
+        assert.equal(result.asset.file_url, expectedViewerUrl);
+        assert.equal(result.published.bucket, 'published-portfolios');
+        assert.equal(result.published.storage_path, `${demoUser.id}/${assetId}-v1-170000.html`);
+        assert.equal(result.published.public_url, expectedViewerUrl);
+        assert.equal('storage_public_url' in result.published, false);
+        assert.equal(actionUpdates.at(-1).published_url, expectedViewerUrl);
         assert.equal(actionUpdates.at(-1).execution_status, 'success');
     });
 
