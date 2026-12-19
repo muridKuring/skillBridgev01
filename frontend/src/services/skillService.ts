@@ -1,105 +1,624 @@
-import { DEMO_ANALYSIS, DEMO_PROFILE, EMPTY_PROFILE } from '../data/skillProfileData';
-import type { ProfileErrors, SkillAnalysis, SkillProfile } from '../types/skill';
+import {
+  CONFIDENCE_LEVEL_LABELS,
+  INTEREST_LEVEL_LABELS,
+  PROFICIENCY_LEVEL_LABELS,
+} from '../constants/labels';
+import type {
+  Confidence,
+  ConfidenceLevel,
+  DraftSampleProject,
+  DraftSkillItem,
+  InterestLevel,
+  ProficiencyLevel,
+  ProfileErrors,
+  SampleProject,
+  SkillAnalysis,
+  SkillAnalysisRecord,
+  SkillItemErrors,
+  SkillLevel,
+  SkillProfile,
+  SkillProfileDraft,
+  SkillProfileRecord,
+  SkillProjectErrors,
+  UserSkillRecord,
+} from '../types/skill';
 import { formatRupiah } from '../utils/formatCurrency';
+import { api } from './api';
 
-/* Data disimpan di localStorage per user (mock). Saat tabel Supabase siap,
-   ganti isi fungsi di `skillService` saja; halaman dan hook tidak perlu berubah. */
+export const MAX_SKILLS = 12;
+export const MAX_PROJECTS_PER_SKILL = 20;
 
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const storageKey = (uid: string, part: 'profile' | 'analysis') => `sb_skill_${part}_${uid}`;
+export const SKILL_CATEGORIES = [
+  'Programming / Web Development',
+  'UI/UX Design',
+  'Digital Marketing',
+  'Desain Grafis',
+  'Penulisan & Konten',
+  'Video & Multimedia',
+  'Data & Administrasi',
+] as const;
 
-function read<T>(key: string): T | null {
+export const EMPTY_SKILL_PROFILE: SkillProfileDraft = {
+  goal_statement: '',
+  weekly_available_hours: 10,
+  income_target: 0,
+  summary_notes: '',
+  skills: [],
+};
+
+export function createLocalKey(prefix = 'skill'): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createEmptySkillItem(): DraftSkillItem {
+  return {
+    localKey: createLocalKey(),
+    skill_name: '',
+    category: SKILL_CATEGORIES[0],
+    proficiency_level: 'beginner',
+    interest_level: 'high',
+    sample_projects: [],
+  };
+}
+
+export function createEmptySampleProject(): DraftSampleProject {
+  return {
+    title: '',
+    description: '',
+    url: '',
+  };
+}
+
+function isValidHttpUrl(raw: string): boolean {
   try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
+    const parsed = new URL(raw);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
   } catch {
-    return null;
+    return false;
   }
 }
-function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* abaikan jika storage tidak tersedia */
+
+function extractReadableText(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const preferredKeys = [
+      'title',
+      'name',
+      'label',
+      'area',
+      'skill',
+      'overlap',
+      'summary',
+      'description',
+      'detail',
+      'reason',
+      'recommendation',
+      'note',
+    ];
+    const parts: string[] = [];
+    const primary = obj.title ?? obj.name ?? obj.area ?? obj.label;
+    const secondary = obj.description ?? obj.detail ?? obj.summary ?? obj.reason;
+
+    if (typeof primary === 'string' && primary.trim()) {
+      parts.push(primary.trim());
+    }
+    if (
+      typeof secondary === 'string' &&
+      secondary.trim() &&
+      secondary.trim() !== primary
+    ) {
+      parts.push(secondary.trim());
+    }
+    if (parts.length > 0) return parts.join(' — ');
+
+    for (const key of preferredKeys) {
+      if (typeof obj[key] === 'string' && (obj[key] as string).trim()) {
+        return (obj[key] as string).trim();
+      }
+    }
+
+    const stringValues = Object.values(obj)
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim());
+    if (stringValues.length > 0) return stringValues.join(' — ');
   }
+  return '';
 }
 
-/* ---------- logika murni ---------- */
-export function validateProfile(p: SkillProfile): ProfileErrors {
+function toStringList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map(extractReadableText).filter(Boolean);
+  }
+  const single = extractReadableText(value);
+  return single ? [single] : [];
+}
+
+function normalizeConfidenceLevel(raw: unknown): ConfidenceLevel {
+  if (raw === 'high' || raw === 'medium' || raw === 'low') return raw;
+  return 'medium';
+}
+
+function toIndonesianConfidence(level: ConfidenceLevel): Confidence {
+  return CONFIDENCE_LEVEL_LABELS[level];
+}
+
+function normalizeProficiency(raw: unknown): ProficiencyLevel {
+  if (raw === 'beginner' || raw === 'intermediate' || raw === 'advanced') {
+    return raw;
+  }
+  return 'beginner';
+}
+
+function normalizeInterest(raw: unknown): InterestLevel {
+  if (raw === 'low' || raw === 'medium' || raw === 'high') return raw;
+  return 'medium';
+}
+
+function normalizeSampleProjects(raw: unknown): DraftSampleProject[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      title: typeof item.title === 'string' ? item.title : '',
+      description: typeof item.description === 'string' ? item.description : '',
+      url: typeof item.url === 'string' ? item.url : '',
+    }));
+}
+
+function buildSkillPayload(item: DraftSkillItem) {
+  const sample_projects: SampleProject[] = item.sample_projects.map((p) => {
+    const cleanUrl = p.url.trim();
+    const project: SampleProject = {
+      title: p.title.trim(),
+      description: p.description.trim(),
+    };
+    if (cleanUrl) {
+      project.url = cleanUrl;
+    }
+    return project;
+  });
+
+  return {
+    skill_name: item.skill_name.trim(),
+    category: item.category.trim(),
+    proficiency_level: item.proficiency_level,
+    interest_level: item.interest_level,
+    sample_projects,
+  };
+}
+
+export function serializeSkillDraft(draft: SkillProfileDraft): string {
+  return JSON.stringify({
+    goal_statement: draft.goal_statement.trim(),
+    weekly_available_hours: Math.round(Number(draft.weekly_available_hours) || 0),
+    income_target: Math.max(0, Number(draft.income_target) || 0),
+    summary_notes: draft.summary_notes.trim(),
+    skills: draft.skills.map((s) => ({
+      id: s.id ?? null,
+      ...buildSkillPayload(s),
+    })),
+  });
+}
+
+function serializeSkillPayload(item: DraftSkillItem): string {
+  return JSON.stringify(buildSkillPayload(item));
+}
+
+function extractProfileRecord(raw: unknown): (SkillProfileRecord & { skills?: UserSkillRecord[] }) | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if ('profile' in obj) {
+    return (obj.profile as (SkillProfileRecord & { skills?: UserSkillRecord[] }) | null) ?? null;
+  }
+  if (typeof obj.id === 'string' || typeof obj.goal_statement === 'string') {
+    return obj as unknown as SkillProfileRecord & { skills?: UserSkillRecord[] };
+  }
+  return null;
+}
+
+function extractSkillList(raw: unknown): UserSkillRecord[] {
+  if (Array.isArray(raw)) return raw as UserSkillRecord[];
+  if (raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).skills)) {
+    return (raw as Record<string, unknown>).skills as UserSkillRecord[];
+  }
+  return [];
+}
+
+function extractSkillRecord(raw: unknown): UserSkillRecord {
+  if (raw && typeof raw === 'object' && 'skill' in (raw as Record<string, unknown>)) {
+    return (raw as Record<string, unknown>).skill as UserSkillRecord;
+  }
+  return raw as UserSkillRecord;
+}
+
+export function mapSkillRecordToDraft(record: UserSkillRecord): DraftSkillItem {
+  return {
+    localKey: record.id,
+    id: record.id,
+    skill_name: record.skill_name ?? '',
+    category: record.category ?? SKILL_CATEGORIES[0],
+    proficiency_level: normalizeProficiency(record.proficiency_level),
+    interest_level: normalizeInterest(record.interest_level),
+    sample_projects: normalizeSampleProjects(record.sample_projects),
+  };
+}
+
+export function mapProfileToDraft(
+  profile: SkillProfileRecord | null,
+  skills: UserSkillRecord[],
+): SkillProfileDraft {
+  if (!profile) {
+    return { ...EMPTY_SKILL_PROFILE, skills: [] };
+  }
+  return {
+    goal_statement: profile.goal_statement ?? '',
+    weekly_available_hours: Number(profile.weekly_available_hours) || 1,
+    income_target: Number(profile.income_target) || 0,
+    summary_notes: profile.summary_notes ?? '',
+    skills: skills.map(mapSkillRecordToDraft),
+  };
+}
+
+export function mapAnalysisRecord(
+  record: SkillAnalysisRecord | null,
+  draft?: SkillProfileDraft,
+): SkillAnalysis | null {
+  if (!record) return null;
+
+  const strengths = toStringList(record.strengths);
+  const overlaps = toStringList(record.skill_overlaps);
+  const growthAreas = toStringList(record.growth_areas);
+  const confidenceLevel = normalizeConfidenceLevel(record.confidence_level);
+  const confidence = toIndonesianConfidence(confidenceLevel);
+  const reason = record.rationale?.trim() || 'Alasan analisis belum tersedia.';
+
+  const reasons: string[] = [reason];
+  if (draft && draft.skills.length > 0) {
+    const summarySkills = draft.skills
+      .map(
+        (s) =>
+          `${s.skill_name} (${PROFICIENCY_LEVEL_LABELS[s.proficiency_level]}, minat ${INTEREST_LEVEL_LABELS[s.interest_level].toLowerCase()})`,
+      )
+      .join(', ');
+    reasons.push(`Keahlian yang dibaca agen: ${summarySkills}.`);
+    reasons.push(
+      `Waktu luang ${draft.weekly_available_hours} jam/minggu dengan target ${formatRupiah(draft.income_target)}/bulan.`,
+    );
+  }
+
+  return {
+    id: record.id,
+    skillProfileId: record.skill_profile_id,
+    strengths,
+    overlaps,
+    growthAreas,
+    strength: strengths.join('; ') || 'Belum ada rincian kekuatan.',
+    overlap: overlaps.join('; ') || 'Belum ada rincian irisan keahlian.',
+    growth: growthAreas.join('; ') || 'Belum ada rincian area pengembangan.',
+    confidence,
+    confidenceLevel,
+    reason,
+    reasons,
+    createdAt: record.created_at,
+    version: 1,
+    saved: true,
+  };
+}
+
+/* ---------- logika validasi murni (selaras dengan profileValidator.js) ---------- */
+export function validateProfile(draft: SkillProfileDraft): ProfileErrors {
   const errors: ProfileErrors = {};
-  if (p.skills.length === 0) errors.skills = 'Tambahkan minimal satu skill utama.';
-  if (!Number.isFinite(p.hoursPerWeek) || p.hoursPerWeek < 1 || p.hoursPerWeek > 80) {
-    errors.hoursPerWeek = 'Isi antara 1 dan 80 jam.';
+  const goal = draft.goal_statement.trim();
+
+  if (goal.length < 10) {
+    errors.goal_statement = 'Tujuan minimal 10 karakter agar agen memahami konteks Anda.';
+  } else if (goal.length > 1000) {
+    errors.goal_statement = 'Tujuan maksimal 1000 karakter.';
   }
-  if (p.incomeTarget < 0) errors.incomeTarget = 'Target tidak boleh negatif.';
+
+  if (
+    !Number.isInteger(draft.weekly_available_hours) ||
+    draft.weekly_available_hours < 1 ||
+    draft.weekly_available_hours > 168
+  ) {
+    errors.weekly_available_hours = 'Isi bilangan bulat antara 1 dan 168 jam.';
+  }
+
+  if (!Number.isFinite(draft.income_target) || draft.income_target < 0) {
+    errors.income_target = 'Target penghasilan tidak boleh negatif.';
+  }
+
+  if (draft.summary_notes.trim().length > 2000) {
+    errors.summary_notes = 'Catatan ringkas maksimal 2000 karakter.';
+  }
+
+  if (draft.skills.length === 0) {
+    errors.skills = 'Tambahkan minimal satu keahlian utama.';
+  }
+
+  const skillItems: Record<string, SkillItemErrors> = {};
+  for (const skill of draft.skills) {
+    const itemErr: SkillItemErrors = {};
+    const name = skill.skill_name.trim();
+    const category = skill.category.trim();
+
+    if (!name) itemErr.skill_name = 'Nama keahlian wajib diisi.';
+    else if (name.length > 150) itemErr.skill_name = 'Maksimal 150 karakter.';
+
+    if (!category) itemErr.category = 'Kategori wajib diisi.';
+    else if (category.length > 100) itemErr.category = 'Maksimal 100 karakter.';
+
+    const projectErrors: Record<number, SkillProjectErrors> = {};
+    skill.sample_projects.forEach((proj, idx) => {
+      const pErr: SkillProjectErrors = {};
+      if (!proj.title.trim()) pErr.title = 'Judul proyek wajib diisi.';
+      else if (proj.title.trim().length > 200) pErr.title = 'Maksimal 200 karakter.';
+
+      if (!proj.description.trim()) pErr.description = 'Deskripsi proyek wajib diisi.';
+      else if (proj.description.trim().length > 1000) pErr.description = 'Maksimal 1000 karakter.';
+
+      const url = proj.url.trim();
+      if (url && !isValidHttpUrl(url)) {
+        pErr.url = 'Gunakan URL lengkap (contoh: https://...).';
+      }
+
+      if (Object.keys(pErr).length > 0) {
+        projectErrors[idx] = pErr;
+      }
+    });
+
+    if (Object.keys(projectErrors).length > 0) {
+      itemErr.sample_projects = projectErrors;
+    }
+
+    if (Object.keys(itemErr).length > 0) {
+      skillItems[skill.localKey] = itemErr;
+    }
+  }
+
+  if (Object.keys(skillItems).length > 0) {
+    errors.skillItems = skillItems;
+  }
+
   return errors;
 }
 
-export function getCompleteness(p: SkillProfile) {
+export function getCompleteness(draft: SkillProfileDraft) {
+  const hasGoal = draft.goal_statement.trim().length >= 10;
+  const hasSkills =
+    draft.skills.length > 0 &&
+    draft.skills.every((s) => s.skill_name.trim() && s.category.trim());
+  const hasProject = draft.skills.some((s) =>
+    s.sample_projects.some((p) => p.title.trim() && p.description.trim()),
+  );
+  const hasHours =
+    Number.isInteger(draft.weekly_available_hours) &&
+    draft.weekly_available_hours >= 1 &&
+    draft.weekly_available_hours <= 168;
+  const hasTarget = draft.income_target > 0;
+  const hasNotes = draft.summary_notes.trim().length > 0;
+
   const checks: [string, boolean][] = [
-    ['Skill utama', p.skills.length > 0],
-    ['Level', !!p.level],
-    ['Proyek', p.projects.trim().length > 0],
-    ['Minat', p.interest.trim().length > 0],
-    ['Waktu luang', p.hoursPerWeek > 0],
-    ['Target penghasilan', p.incomeTarget > 0],
+    ['Tujuan utama', hasGoal],
+    ['Daftar keahlian', hasSkills],
+    ['Contoh proyek', hasProject],
+    ['Waktu luang', hasHours],
+    ['Target penghasilan', hasTarget],
+    ['Catatan ringkas', hasNotes],
   ];
   const done = checks.filter(([, ok]) => ok).length;
+
   return {
     percent: Math.round((done / checks.length) * 100),
     missing: checks.filter(([, ok]) => !ok).map(([name]) => name),
   };
 }
 
-function buildAnalysis(p: SkillProfile, version: number): SkillAnalysis {
-  const projectCount = p.projects.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean).length;
-  const hasDesign = p.skills.some((s) => /design|desain|ui|ux|grafis/i.test(s));
-  const hasCode = p.skills.some((s) => /front|back|web|code|develop|program/i.test(s));
-  const both = hasDesign && hasCode;
-  const target = /umkm/i.test(p.interest) ? 'UMKM' : p.interest.trim() || 'bisnis lokal';
-  const confidence = projectCount >= 4 ? 'Tinggi' : projectCount >= 2 && p.skills.length >= 2 ? 'Sedang' : 'Rendah';
+export function isAnalysisStale(
+  profileRecord: SkillProfileRecord | null,
+  skills: UserSkillRecord[],
+  analysis: SkillAnalysis | null,
+): boolean {
+  if (!analysis?.createdAt) return false;
+  const analysisTime = Date.parse(analysis.createdAt);
+  if (Number.isNaN(analysisTime)) return false;
+
+  const timestamps: number[] = [];
+  if (profileRecord?.updated_at) {
+    timestamps.push(Date.parse(profileRecord.updated_at));
+  }
+  for (const s of skills) {
+    if (s.updated_at) timestamps.push(Date.parse(s.updated_at));
+  }
+
+  const latestEditTime = timestamps
+    .filter((t) => !Number.isNaN(t))
+    .reduce((max, t) => Math.max(max, t), 0);
+
+  // Beri toleransi 2 detik agar analisis yang baru saja selesai tidak salah ditandai usang.
+  return latestEditTime - analysisTime > 2000;
+}
+
+/* ---------- akses API backend ---------- */
+export interface LoadedSkillWorkspace {
+  profileRecord: SkillProfileRecord | null;
+  skills: UserSkillRecord[];
+  draft: SkillProfileDraft;
+  analysis: SkillAnalysis | null;
+  opportunitiesCount: number;
+}
+
+function toLegacySkillLevel(draft: SkillProfileDraft): SkillLevel {
+  if (draft.skills.some((s) => s.proficiency_level === 'advanced')) return 'Mahir';
+  if (draft.skills.some((s) => s.proficiency_level === 'intermediate')) return 'Menengah';
+  return 'Pemula';
+}
+
+function toLegacyProfile(draft: SkillProfileDraft): SkillProfile {
+  const projectTitles = draft.skills
+    .flatMap((s) => s.sample_projects.map((p) => p.title.trim()))
+    .filter(Boolean)
+    .join(', ');
 
   return {
-    strength: both ? 'Desain antarmuka dan implementasi frontend.' : `Kemampuan ${p.skills.slice(0, 2).join(' dan ')}.`,
-    overlap: `${both ? 'Landing page' : 'Layanan digital'} untuk ${target}.`,
-    growth: p.hoursPerWeek < 6 ? 'Manajemen waktu dan komunikasi klien.' : 'Komunikasi klien.',
-    confidence,
-    reason: `${projectCount} proyek tercatat${both ? ' dengan alur desain ke kode' : ''}. Pengalaman klien: data belum tersedia.`,
-    reasons: [
-      `Skill utama: ${p.skills.join(', ')} (level ${p.level}).`,
-      `${projectCount} proyek yang kamu tulis dipakai sebagai bukti kemampuan.`,
-      `Waktu luang ${p.hoursPerWeek} jam/minggu dibandingkan target ${formatRupiah(p.incomeTarget)}/bulan.`,
-    ],
-    version,
-    saved: false,
+    skills: draft.skills.map((s) => s.skill_name.trim()).filter(Boolean),
+    level: toLegacySkillLevel(draft),
+    projects: projectTitles,
+    interest: draft.summary_notes.trim() || draft.goal_statement.trim(),
+    hoursPerWeek: draft.weekly_available_hours,
+    incomeTarget: draft.income_target,
   };
 }
 
-/* ---------- akses data ---------- */
+export interface LoadedSkillWorkspace {
+  profileRecord: SkillProfileRecord | null;
+  skills: UserSkillRecord[];
+  draft: SkillProfileDraft;
+  analysis: SkillAnalysis | null;
+  opportunitiesCount: number;
+  /** @deprecated Sementara untuk kompatibilitas service/hook mock Tahap 3B–5. */
+  profile: SkillProfile;
+}
+
+export interface Workflow1Result {
+  analysis: SkillAnalysis | null;
+  opportunitiesCount: number;
+}
+
 export const skillService = {
-  async load(userId: string, isDemo: boolean) {
-    await wait(350);
+  async loadProfileAndSkills(): Promise<{
+    profileRecord: SkillProfileRecord | null;
+    skills: UserSkillRecord[];
+  }> {
+    const rawProfile = await api.get<unknown>('/profiles/me');
+    const profileRecord = extractProfileRecord(rawProfile);
+
+    if (!profileRecord) {
+      return { profileRecord: null, skills: [] };
+    }
+
+    if (Array.isArray(profileRecord.skills)) {
+      return { profileRecord, skills: profileRecord.skills };
+    }
+
+    const rawSkills = await api.get<unknown>('/skills');
+    return { profileRecord, skills: extractSkillList(rawSkills) };
+  },
+
+  async load(...legacyArgs: [userId?: string, isDemo?: boolean]): Promise<LoadedSkillWorkspace> {
+    void legacyArgs;
+    const [{ profileRecord, skills }, savedProjects] = await Promise.all([
+      this.loadProfileAndSkills(),
+      api.get<{
+        skill_analyses?: SkillAnalysisRecord[];
+        opportunities?: { skill_analysis_id?: string }[];
+      }>('/dashboard/saved-projects', {
+        params: { include_all_versions: 'false', limit: 1 },
+      }),
+    ]);
+
+    const draft = mapProfileToDraft(profileRecord, skills);
+    const latestAnalysis = savedProjects.skill_analyses?.[0] ?? null;
+    const analysis = mapAnalysisRecord(latestAnalysis, draft);
+    const opportunitiesCount = latestAnalysis
+      ? (savedProjects.opportunities ?? []).filter(
+          (o) => !o.skill_analysis_id || o.skill_analysis_id === latestAnalysis.id,
+        ).length
+      : 0;
+
     return {
-      profile: read<SkillProfile>(storageKey(userId, 'profile')) ?? (isDemo ? DEMO_PROFILE : EMPTY_PROFILE),
-      analysis: read<SkillAnalysis>(storageKey(userId, 'analysis')) ?? (isDemo ? DEMO_ANALYSIS : null),
+      profileRecord,
+      skills,
+      draft,
+      analysis,
+      opportunitiesCount,
+      profile: toLegacyProfile(draft),
     };
   },
 
-  async saveProfile(userId: string, profile: SkillProfile) {
-    await wait(400);
-    write(storageKey(userId, 'profile'), profile);
+  async saveProfileAndSkills(
+    draft: SkillProfileDraft,
+    previousSkills: UserSkillRecord[],
+    onSkillSynced?: (localKey: string, record: UserSkillRecord) => void,
+  ): Promise<{ profileRecord: SkillProfileRecord; skills: UserSkillRecord[] }> {
+    // 1. Wajib PUT /api/profiles/me lebih dulu agar akun baru tidak terkena 400 PROFILE_REQUIRED.
+    const rawSaved = await api.put<unknown>('/profiles/me', {
+      goal_statement: draft.goal_statement.trim(),
+      weekly_available_hours: Math.round(draft.weekly_available_hours),
+      income_target: Math.max(0, Number(draft.income_target) || 0),
+      summary_notes: draft.summary_notes.trim() || null,
+    });
+
+    const profileRecord =
+      extractProfileRecord(rawSaved) ??
+      ({
+        id: '',
+        goal_statement: draft.goal_statement.trim(),
+        weekly_available_hours: Math.round(draft.weekly_available_hours),
+        income_target: Math.max(0, Number(draft.income_target) || 0),
+        summary_notes: draft.summary_notes.trim() || null,
+      } as SkillProfileRecord);
+
+    const prevById = new Map(previousSkills.map((s) => [s.id, s]));
+    const keptIds = new Set(
+      draft.skills.map((s) => s.id).filter((id): id is string => Boolean(id)),
+    );
+
+    // 2. Hapus keahlian yang dibuang dari daftar.
+    for (const oldSkill of previousSkills) {
+      if (!keptIds.has(oldSkill.id)) {
+        await api.delete(`/skills/${oldSkill.id}`);
+      }
+    }
+
+    // 3. Perbarui keahlian lama yang berubah & buat keahlian baru.
+    const syncedSkills: UserSkillRecord[] = [];
+    for (const item of draft.skills) {
+      const payload = buildSkillPayload(item);
+
+      if (item.id && prevById.has(item.id)) {
+        const previousDraftShape = mapSkillRecordToDraft(prevById.get(item.id)!);
+        if (serializeSkillPayload(previousDraftShape) !== serializeSkillPayload(item)) {
+          const updatedRaw = await api.patch<unknown>(`/skills/${item.id}`, payload);
+          const updated = extractSkillRecord(updatedRaw);
+          syncedSkills.push(updated);
+          onSkillSynced?.(item.localKey, updated);
+        } else {
+          syncedSkills.push(prevById.get(item.id)!);
+        }
+      } else {
+        const createdRaw = await api.post<unknown>('/skills', payload);
+        const created = extractSkillRecord(createdRaw);
+        syncedSkills.push(created);
+        onSkillSynced?.(item.localKey, created);
+      }
+    }
+
+    return { profileRecord, skills: syncedSkills };
   },
 
-  async analyze(profile: SkillProfile, previous: SkillAnalysis | null): Promise<SkillAnalysis> {
-    await wait(1500);
-    const version = previous ? (previous.saved ? previous.version + 1 : previous.version) : 1;
-    return buildAnalysis(profile, version);
-  },
+  async runWorkflow1(
+    draft: SkillProfileDraft,
+    userGoalNote?: string,
+  ): Promise<Workflow1Result> {
+    const trimmedNote = userGoalNote?.trim();
+    const body = trimmedNote ? { user_goal_note: trimmedNote.slice(0, 500) } : {};
 
-  async saveAnalysis(userId: string, analysis: SkillAnalysis): Promise<SkillAnalysis> {
-    await wait(300);
-    const saved = { ...analysis, saved: true };
-    write(storageKey(userId, 'analysis'), saved);
-    return saved;
+    const result = await api.post<{
+      skill_analysis: SkillAnalysisRecord | null;
+      opportunities?: unknown[];
+    }>('/agent/workflows/skill-opportunity', body);
+
+    return {
+      analysis: mapAnalysisRecord(result.skill_analysis, draft),
+      opportunitiesCount: Array.isArray(result.opportunities)
+        ? result.opportunities.length
+        : 0,
+    };
   },
 };

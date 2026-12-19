@@ -43,6 +43,11 @@ export const DEMO_PROFILE: SkillProfile = {
 };
 
 export const DEMO_ANALYSIS: SkillAnalysis = {
+  id: 'demo-analysis-legacy',
+  strengths: ['Kekuatan utama skill (data demo legacy)'],
+  overlaps: ['Irisan keahlian (data demo legacy)'],
+  growthAreas: ['Area pengembangan (data demo legacy)'],
+  confidenceLevel: 'medium',
   strength: 'Desain antarmuka dan implementasi frontend.',
   overlap: 'Landing page untuk UMKM.',
   growth: 'Komunikasi klien.',
