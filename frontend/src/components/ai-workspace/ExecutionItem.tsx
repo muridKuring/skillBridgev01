@@ -19,6 +19,21 @@ const TONE: Record<StepStatus, BadgeTone> = {
   pending: 'neutral',
 };
 
+function formatTime(iso?: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(date);
+  } catch {
+    return null;
+  }
+}
+
 interface ExecutionItemProps {
   step: ExecutionStep;
   retrying?: boolean;
@@ -27,12 +42,14 @@ interface ExecutionItemProps {
 
 export default function ExecutionItem({ step, retrying = false, onRetry }: ExecutionItemProps) {
   const icon = ICON[step.status];
+  const timestamp = formatTime(step.createdAt);
+
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-300 py-3 last:border-b-0">
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-slate-300 py-3 last:border-b-0">
       <span
         aria-hidden="true"
         className={cn(
-          'flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-slate-900 text-sm font-extrabold text-slate-950',
+          'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-slate-900 text-sm font-extrabold text-slate-950',
           icon.bg,
         )}
       >
@@ -42,6 +59,25 @@ export default function ExecutionItem({ step, retrying = false, onRetry }: Execu
       <div className="min-w-[9rem] flex-1">
         <p className="text-sm font-bold text-slate-950">{step.title}</p>
         <p className="font-mono text-[11px] text-slate-600">{step.tool}</p>
+        {(step.modelUsed || (step.retryCount ?? 0) > 0 || timestamp) && (
+          <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+            {[
+              step.modelUsed ? `model: ${step.modelUsed}` : null,
+              (step.retryCount ?? 0) > 0 ? `retry: ${step.retryCount}` : null,
+              timestamp ? `tercatat: ${timestamp}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
+        {step.status === 'failed' && step.errorDetail && (
+          <p className="mt-1 rounded border border-[#FF2D20] bg-red-50 px-2 py-1 text-[11px] text-red-800">
+            {step.errorDetail}
+          </p>
+        )}
+        {step.status !== 'failed' && step.summary && (
+          <p className="mt-1 line-clamp-2 text-[11px] text-slate-600">{step.summary}</p>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-2">

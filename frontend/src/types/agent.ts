@@ -1,13 +1,53 @@
 import type { ToolName } from '../constants/toolNames';
 
 export type StepStatus = 'completed' | 'failed' | 'running' | 'waiting' | 'pending';
+export type WorkflowKind = 'skill_opportunity' | 'business_plan' | 'asset_generation';
 
 export interface ExecutionStep {
   id: string;
   title: string;
-  tool: ToolName;
+  tool: ToolName | (string & {});
   status: StepStatus;
   label: string;
+  modelUsed?: string | null;
+  retryCount?: number;
+  errorDetail?: string | null;
+  createdAt?: string | null;
+  approvalLevel?: string | null;
+  summary?: string | null;
+}
+
+export interface ActivityLogRecord {
+  id: string;
+  user_id?: string;
+  business_plan_id?: string | null;
+  approval_request_id?: string | null;
+  step_order?: number | null;
+  tool_name: string;
+  approval_level?: string | null;
+  status: string;
+  retry_count?: number | null;
+  model_used?: string | null;
+  input_summary?: unknown;
+  output_summary?: unknown;
+  error_detail?: string | null;
+  created_at?: string | null;
+}
+
+export interface AgentWorkflowSummary {
+  hasSkills: boolean;
+  latestAnalysisId: string | null;
+  opportunitiesCount: number;
+  selectedOpportunityId: string | null;
+  selectedOpportunityTitle: string | null;
+  latestBusinessPlanId: string | null;
+  latestBusinessPlanTitle: string | null;
+  assetsCount: number;
+  pendingApprovalsCount: number;
+  hasPendingPublishApproval: boolean;
+  hasExecutedPublishApproval: boolean;
+  hasPendingEmailApproval: boolean;
+  hasExecutedEmailApproval: boolean;
 }
 
 export interface AgentTask {
@@ -27,6 +67,8 @@ export interface AgentSession {
   steps: ExecutionStep[];
   tasks: AgentTask[];
   typing: boolean;
+  activeWorkflow?: WorkflowKind | null;
+  logsLoaded?: boolean;
 }
 
 export type Effect =

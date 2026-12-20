@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import AgentHeader from '../../components/ai-workspace/AgentHeader';
 import ChatPanel from '../../components/ai-workspace/ChatPanel';
 import ContextCard from '../../components/ai-workspace/ContextCard';
@@ -10,9 +11,7 @@ import EmptyState from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icons';
 import { CARD } from '../../components/ui/Styles';
 import { useAuth } from '../../context/useAuth';
-import { PENDING_APPROVALS } from '../../data/dashboardData';
 import { useAgentExecution } from '../../hooks/useAgentExecution';
-import { useState } from 'react';
 
 function PageSkeleton() {
   return (
@@ -30,7 +29,7 @@ export default function AiWorkspacePage() {
   const { user } = useAuth();
   const ai = useAgentExecution();
   const [resetOpen, setResetOpen] = useState(false);
-  const { session, context } = ai;
+  const { session, context, summary } = ai;
 
   const name = user?.fullName ?? 'Pengguna';
   const profile = context?.profile;
@@ -43,7 +42,7 @@ export default function AiWorkspacePage() {
     <DashboardLayout
       title="Ruang Kerja AI"
       subtitle="Agen AI-mu, rekan produktivitasmu."
-      pendingApprovals={PENDING_APPROVALS}
+      pendingApprovals={ai.pendingApprovalsCount}
     >
       {!context ? (
         ai.contextError ? (
@@ -51,8 +50,12 @@ export default function AiWorkspacePage() {
             <EmptyState
               icon={<Icon name="sparkle" className="h-6 w-6 text-slate-950" />}
               title="Konteks agen belum bisa dimuat"
-              description="Percakapan dan progres sesi tetap tersimpan. Periksa koneksi, lalu coba lagi."
-              action={<Button variant="primary" onClick={ai.reloadContext}>Coba lagi</Button>}
+              description="Riwayat chat dan data server tetap tersimpan. Periksa koneksi, lalu coba lagi."
+              action={
+                <Button variant="primary" onClick={ai.reloadContext}>
+                  Coba lagi
+                </Button>
+              }
             />
           </div>
         ) : (
@@ -68,6 +71,16 @@ export default function AiWorkspacePage() {
               steps={session.steps}
               onSend={ai.send}
               onRetry={ai.retryStep}
+              retryingStepId={ai.retryingStepId}
+              logs={ai.logs}
+              loadingLogs={ai.loadingLogs}
+              logsError={ai.logsError}
+              onRefreshLogs={ai.refreshLogs}
+              activeWorkflow={ai.activeWorkflow}
+              onRunWorkflow={(kind) => void ai.runWorkflow(kind)}
+              hasSkills={(profile?.skills.length ?? 0) > 0}
+              selectedOpportunityTitle={summary?.selectedOpportunityTitle ?? null}
+              activePlanTitle={summary?.latestBusinessPlanTitle ?? null}
             />
           </div>
 
@@ -79,6 +92,8 @@ export default function AiWorkspacePage() {
               done={ai.doneTasks}
               total={session.tasks.length}
               currentTask={ai.currentTask}
+              activeOpportunity={summary?.selectedOpportunityTitle ?? null}
+              activePlan={summary?.latestBusinessPlanTitle ?? null}
             />
             <TaskList tasks={session.tasks} onToggle={ai.toggleTask} />
             <div className="md:col-span-2 xl:col-span-1">
@@ -96,9 +111,9 @@ export default function AiWorkspacePage() {
       <ApprovalModal
         open={resetOpen}
         tone="danger"
-        title="Mulai ulang sesi agen?"
-        description="Percakapan dan progres sesi ini akan direset. Progres yang sudah tersimpan tetap dapat dilihat di halaman terkait."
-        confirmLabel="Mulai ulang"
+        title="Bersihkan riwayat chat lokal?"
+        description="Hanya percakapan lokal di browser yang direset dan status terbaru akan dimuat ulang dari server. Data analisis, peluang, rencana, aset, dan log di database tetap aman."
+        confirmLabel="Bersihkan chat"
         onConfirm={() => {
           ai.reset();
           setResetOpen(false);

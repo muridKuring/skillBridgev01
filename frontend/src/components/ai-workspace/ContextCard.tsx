@@ -16,9 +16,22 @@ interface ContextCardProps {
   done: number;
   total: number;
   currentTask: string;
+  activeOpportunity?: string | null;
+  activePlan?: string | null;
 }
 
-export default function ContextCard({ name, meta, skills, done, total, currentTask }: ContextCardProps) {
+export default function ContextCard({
+  name,
+  meta,
+  skills,
+  done,
+  total,
+  currentTask,
+  activeOpportunity = null,
+  activePlan = null,
+}: ContextCardProps) {
+  const pct = total > 0 ? (done / total) * 100 : 0;
+
   return (
     <Card title="Konteks" eyebrowInline index={2}>
       <div className="flex items-center gap-3">
@@ -46,6 +59,23 @@ export default function ContextCard({ name, meta, skills, done, total, currentTa
         <p className="mt-3 text-xs text-slate-600">Belum ada skill. Isi dulu di Profil Skill.</p>
       )}
 
+      {(activeOpportunity || activePlan) && (
+        <dl className="mt-3 space-y-1.5 rounded-lg border-2 border-slate-900 bg-[#FAF6EE] p-2.5 text-xs">
+          {activeOpportunity && (
+            <div>
+              <dt className="font-bold text-slate-700">Peluang dipilih</dt>
+              <dd className="truncate text-slate-950">{activeOpportunity}</dd>
+            </div>
+          )}
+          {activePlan && (
+            <div>
+              <dt className="font-bold text-slate-700">Rencana aktif</dt>
+              <dd className="truncate text-slate-950">{activePlan}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+
       <div className="mt-4">
         <div className="mb-1 flex justify-between text-xs font-bold text-slate-950">
           <span>Tugas saat ini</span>
@@ -53,7 +83,7 @@ export default function ContextCard({ name, meta, skills, done, total, currentTa
             {done} / {total}
           </span>
         </div>
-        <ProgressBar value={(done / total) * 100} label="Progres tugas" showValue={false} tone="blue" />
+        <ProgressBar value={pct} label="Progres tugas" showValue={false} tone="blue" />
         <p className="mt-1.5 text-xs text-slate-600" aria-live="polite">
           {currentTask}
         </p>

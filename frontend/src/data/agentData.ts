@@ -2,16 +2,16 @@ import { TOOL } from '../constants/toolNames';
 import type { AgentSession, AgentTask, ExecutionStep } from '../types/agent';
 
 export const AGENT_GREETING =
-  'Halo! Aku SkillBridge Agent. Ceritakan tujuanmu, nanti aku jalankan sebagai draf. Ekspor, publikasi, dan email selalu menunggu persetujuanmu.';
+  'Halo! Aku SkillBridge Agent. Kamu bisa menjalankan analisis skill & riset peluang, menyusun rencana bisnis & paket harga, atau membuat draf aset lewat tombol alur kerja maupun chat. Ekspor, publikasi, dan email selalu menunggu persetujuanmu.';
 
 export const QUICK_PROMPTS = [
-  'Susun paket & harga',
-  'Selesaikan draf aset',
-  'Coba riset pasar lagi',
-  'Apa yang menunggu approval?',
+  'Analisis skill & riset peluang',
+  'Susun rencana bisnis & harga',
+  'Buat draf aset bisnis',
+  'Cek status approval & log',
 ];
 
-const freshSteps = (): ExecutionStep[] => [
+export const createBaseSteps = (): ExecutionStep[] => [
   { id: 's1', title: 'Mengambil profil', tool: TOOL.GET_USER_SKILLS, status: 'pending', label: 'Pending' },
   { id: 's2', title: 'Menyimpan analisis', tool: TOOL.SAVE_SKILL_ANALYSIS, status: 'pending', label: 'Pending' },
   { id: 's3', title: 'Riset pasar', tool: TOOL.SEARCH_MARKET_DATA, status: 'pending', label: 'Pending' },
@@ -20,24 +20,26 @@ const freshSteps = (): ExecutionStep[] => [
   { id: 's6', title: 'Kirim pitch', tool: TOOL.SEND_PITCH_EMAIL, status: 'pending', label: 'Pending' },
 ];
 
-const freshTasks = (): AgentTask[] => [
+export const createBaseTasks = (): AgentTask[] => [
   { id: 't1', label: 'Analisis skill', done: false },
   { id: 't2', label: 'Riset peluang', done: false },
   { id: 't3', label: 'Susun paket & harga', done: false },
   { id: 't4', label: 'Buat aset', done: false },
 ];
 
-/** Sesi kosong untuk user baru */
+/** Sesi kosong default untuk inisialisasi / fallback */
 export const createFreshSession = (): AgentSession => ({
   messages: [{ id: 'm0', role: 'agent', text: AGENT_GREETING }],
-  steps: freshSteps(),
-  tasks: freshTasks(),
+  steps: createBaseSteps(),
+  tasks: createBaseTasks(),
   typing: false,
+  activeWorkflow: null,
+  logsLoaded: false,
 });
 
-/** Sesi contoh untuk akun demo, sama seperti desain */
+/** Dipertahankan agar import legacy (bila ada) tidak memutus build */
 export const createDemoSession = (): AgentSession => {
-  const steps = freshSteps();
+  const steps = createBaseSteps();
   const set = (i: number, patch: Partial<ExecutionStep>) => Object.assign(steps[i], patch);
   set(0, { status: 'completed', label: 'Completed' });
   set(1, { status: 'completed', label: 'Completed' });
@@ -45,7 +47,7 @@ export const createDemoSession = (): AgentSession => {
   set(3, { status: 'running', label: 'In Progress' });
   set(4, { status: 'waiting', label: 'Menunggu Approval' });
 
-  const tasks = freshTasks();
+  const tasks = createBaseTasks();
   tasks[0].done = true;
   tasks[1].done = true;
 
@@ -57,5 +59,7 @@ export const createDemoSession = (): AgentSession => {
     steps,
     tasks,
     typing: false,
+    activeWorkflow: null,
+    logsLoaded: false,
   };
 };
