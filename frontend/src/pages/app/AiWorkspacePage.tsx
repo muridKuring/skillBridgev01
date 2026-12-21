@@ -79,8 +79,8 @@ export default function AiWorkspacePage() {
               activeWorkflow={ai.activeWorkflow}
               onRunWorkflow={(kind) => void ai.runWorkflow(kind)}
               hasSkills={(profile?.skills.length ?? 0) > 0}
-              selectedOpportunityTitle={summary?.selectedOpportunityTitle ?? null}
-              activePlanTitle={summary?.latestBusinessPlanTitle ?? null}
+              hasSelectedOpportunity={Boolean(summary?.selectedOpportunityId)}
+              hasActivePlan={Boolean(summary?.latestBusinessPlanId)}
             />
           </div>
 

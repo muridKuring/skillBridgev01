@@ -14,7 +14,7 @@ describe('System Prompts & Prompt Injection Guardrails (Tahap 3.2)', () => {
 
         assert.ok(prompt.includes('DATA MENTAH TIDAK TEPERCAYA'));
         assert.ok(prompt.includes('[ESTIMASI]'));
-        assert.ok(prompt.includes('Human Approval Center'));
+        assert.ok(prompt.includes('Persetujuan'));
         assert.ok(prompt.includes('ANALISIS SKILL & RISET PELUANG'));
         assert.ok(prompt.includes('Fokuskan pada calon klien UMKM kuliner'));
     });

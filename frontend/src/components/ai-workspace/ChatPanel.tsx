@@ -22,8 +22,8 @@ interface ChatPanelProps {
   activeWorkflow?: WorkflowKind | null;
   onRunWorkflow?: (kind: WorkflowKind) => void;
   hasSkills?: boolean;
-  selectedOpportunityTitle?: string | null;
-  activePlanTitle?: string | null;
+  hasSelectedOpportunity?: boolean;
+  hasActivePlan?: boolean;
 }
 
 export default function ChatPanel({
@@ -40,8 +40,8 @@ export default function ChatPanel({
   activeWorkflow = null,
   onRunWorkflow,
   hasSkills = false,
-  selectedOpportunityTitle = null,
-  activePlanTitle = null,
+  hasSelectedOpportunity = false,
+  hasActivePlan = false,
 }: ChatPanelProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -74,7 +74,7 @@ export default function ChatPanel({
           <Button
             size="sm"
             loading={activeWorkflow === 'business_plan'}
-            disabled={typing || !selectedOpportunityTitle}
+            disabled={typing || !hasSelectedOpportunity}
             onClick={() => onRunWorkflow('business_plan')}
           >
             2. Rencana Bisnis
@@ -82,7 +82,7 @@ export default function ChatPanel({
           <Button
             size="sm"
             loading={activeWorkflow === 'asset_generation'}
-            disabled={typing || !activePlanTitle}
+            disabled={typing || !hasActivePlan}
             onClick={() => onRunWorkflow('asset_generation')}
           >
             3. Buat Draf Aset

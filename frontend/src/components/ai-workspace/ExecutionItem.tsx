@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { formatApprovalLevel } from '../../constants/labels';
 import type { ExecutionStep, StepStatus } from '../../types/agent';
 import { cn } from '../../utils/cn';
 import Badge, { type BadgeTone } from '../ui/Badge';
@@ -11,6 +12,7 @@ const ICON: Record<StepStatus, { bg: string; glyph: string }> = {
   waiting: { bg: 'bg-[#FF2D20]', glyph: '!' },
   pending: { bg: 'bg-[#FAF6EE]', glyph: '–' },
 };
+
 const TONE: Record<StepStatus, BadgeTone> = {
   completed: 'yellow',
   failed: 'red',
@@ -18,6 +20,13 @@ const TONE: Record<StepStatus, BadgeTone> = {
   waiting: 'red',
   pending: 'neutral',
 };
+
+function levelTone(level: number | string | null | undefined): BadgeTone {
+  const key = String(level ?? '').trim();
+  if (key === '2') return 'blue';
+  if (key === '3') return 'red';
+  return 'neutral';
+}
 
 function formatTime(iso?: string | null): string | null {
   if (!iso) return null;
@@ -43,6 +52,7 @@ interface ExecutionItemProps {
 export default function ExecutionItem({ step, retrying = false, onRetry }: ExecutionItemProps) {
   const icon = ICON[step.status];
   const timestamp = formatTime(step.createdAt);
+  const approvalLevelLabel = formatApprovalLevel(step.approvalLevel);
 
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-slate-300 py-3 last:border-b-0">
@@ -57,13 +67,20 @@ export default function ExecutionItem({ step, retrying = false, onRetry }: Execu
       </span>
 
       <div className="min-w-[9rem] flex-1">
-        <p className="text-sm font-bold text-slate-950">{step.title}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="text-sm font-bold text-slate-950">{step.title}</p>
+          {approvalLevelLabel && (
+            <Badge tone={levelTone(step.approvalLevel)} className="text-[10px]">
+              {approvalLevelLabel}
+            </Badge>
+          )}
+        </div>
         <p className="font-mono text-[11px] text-slate-600">{step.tool}</p>
         {(step.modelUsed || (step.retryCount ?? 0) > 0 || timestamp) && (
           <p className="mt-0.5 font-mono text-[10px] text-slate-500">
             {[
               step.modelUsed ? `model: ${step.modelUsed}` : null,
-              (step.retryCount ?? 0) > 0 ? `retry: ${step.retryCount}` : null,
+              (step.retryCount ?? 0) > 0 ? `percobaan: ${step.retryCount}` : null,
               timestamp ? `tercatat: ${timestamp}` : null,
             ]
               .filter(Boolean)
@@ -86,7 +103,7 @@ export default function ExecutionItem({ step, retrying = false, onRetry }: Execu
             {retrying ? 'Mencoba…' : 'Coba lagi'}
           </Button>
         )}
-        {step.status === 'waiting' && (
+        {(step.status === 'waiting' || (step.status === 'failed' && !onRetry)) && (
           <Link
             to="/approval-center"
             className="text-xs font-extrabold text-slate-900 underline underline-offset-4 hover:text-[#0A84FF]"

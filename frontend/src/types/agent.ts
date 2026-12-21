@@ -3,6 +3,22 @@ import type { ToolName } from '../constants/toolNames';
 export type StepStatus = 'completed' | 'failed' | 'running' | 'waiting' | 'pending';
 export type WorkflowKind = 'skill_opportunity' | 'business_plan' | 'asset_generation';
 
+export type ExternalStepState =
+  | 'none'
+  | 'pending_decision'
+  | 'ready_to_execute'
+  | 'processing'
+  | 'succeeded'
+  | 'failed'
+  | 'revision_requested'
+  | 'rejected';
+
+export interface ExternalActionStepInfo {
+  state: ExternalStepState;
+  timestamp: string | null;
+  errorMessage: string | null;
+}
+
 export interface ExecutionStep {
   id: string;
   title: string;
@@ -13,7 +29,7 @@ export interface ExecutionStep {
   retryCount?: number;
   errorDetail?: string | null;
   createdAt?: string | null;
-  approvalLevel?: string | null;
+  approvalLevel?: number | string | null;
   summary?: string | null;
 }
 
@@ -24,7 +40,7 @@ export interface ActivityLogRecord {
   approval_request_id?: string | null;
   step_order?: number | null;
   tool_name: string;
-  approval_level?: string | null;
+  approval_level?: number | string | null;
   status: string;
   retry_count?: number | null;
   model_used?: string | null;
@@ -35,19 +51,20 @@ export interface ActivityLogRecord {
 }
 
 export interface AgentWorkflowSummary {
-  hasSkills: boolean;
   latestAnalysisId: string | null;
   opportunitiesCount: number;
   selectedOpportunityId: string | null;
   selectedOpportunityTitle: string | null;
   latestBusinessPlanId: string | null;
   latestBusinessPlanTitle: string | null;
+  latestBusinessPlanVersion: number | null;
   assetsCount: number;
   pendingApprovalsCount: number;
-  hasPendingPublishApproval: boolean;
-  hasExecutedPublishApproval: boolean;
-  hasPendingEmailApproval: boolean;
-  hasExecutedEmailApproval: boolean;
+  readyToExecuteCount: number;
+  exportAction: ExternalActionStepInfo;
+  exportedFormats: ('pdf' | 'html')[];
+  publishAction: ExternalActionStepInfo;
+  emailAction: ExternalActionStepInfo;
 }
 
 export interface AgentTask {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatActivityLogStatus, formatApprovalLevel } from '../../constants/labels';
 import { normalizeStepStatus } from '../../services/agentService';
 import type { ActivityLogRecord, ExecutionStep, StepStatus } from '../../types/agent';
 import Badge, { type BadgeTone } from '../ui/Badge';
@@ -13,6 +14,8 @@ const LOG_TONE: Record<StepStatus, BadgeTone> = {
   waiting: 'red',
   pending: 'neutral',
 };
+
+const TIER_1_STEP_IDS = new Set(['s1', 's2', 's3', 's4', 's5']);
 
 function formatLogTime(iso?: string | null): string {
   if (!iso) return '—';
@@ -78,14 +81,17 @@ export default function ExecutionProgress({
       />
 
       <ul className="mt-1" aria-live="polite">
-        {steps.map((s) => (
-          <ExecutionItem
-            key={s.id}
-            step={s}
-            retrying={retryingStepId === s.id}
-            onRetry={busy && retryingStepId !== s.id ? undefined : onRetry}
-          />
-        ))}
+        {steps.map((s) => {
+          const canRetry = TIER_1_STEP_IDS.has(s.id) && (!busy || retryingStepId === s.id);
+          return (
+            <ExecutionItem
+              key={s.id}
+              step={s}
+              retrying={retryingStepId === s.id}
+              onRetry={canRetry ? onRetry : undefined}
+            />
+          );
+        })}
       </ul>
 
       <div className="mt-4 border-t-2 border-slate-900 pt-3">
@@ -120,20 +126,21 @@ export default function ExecutionProgress({
 
             {logs.length > 0 && (
               <ul className="mt-1 max-h-56 divide-y divide-slate-200 overflow-y-auto rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-3 py-1">
-                {logs.slice(0, 20).map((log) => {
+                {logs.map((log) => {
                   const mappedStatus = normalizeStepStatus(log.status);
+                  const levelLabel = formatApprovalLevel(log.approval_level);
                   return (
                     <li key={log.id} className="py-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono font-bold text-slate-950">{log.tool_name}</span>
                         <div className="flex items-center gap-1.5">
-                          {log.approval_level && (
+                          {levelLabel && (
                             <Badge tone="neutral" className="text-[10px]">
-                              {log.approval_level}
+                              {levelLabel}
                             </Badge>
                           )}
                           <Badge tone={LOG_TONE[mappedStatus]} className="text-[10px]">
-                            {log.status}
+                            {formatActivityLogStatus(log.status)}
                           </Badge>
                         </div>
                       </div>
@@ -141,7 +148,7 @@ export default function ExecutionProgress({
                         {[
                           formatLogTime(log.created_at),
                           log.model_used ? `model: ${log.model_used}` : null,
-                          (log.retry_count ?? 0) > 0 ? `retry: ${log.retry_count}` : null,
+                          (log.retry_count ?? 0) > 0 ? `percobaan: ${log.retry_count}` : null,
                         ]
                           .filter(Boolean)
                           .join(' · ')}

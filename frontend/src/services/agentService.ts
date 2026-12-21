@@ -1,3 +1,4 @@
+import { ASSET_TYPE_LABELS, STEP_STATUS_LABELS, formatLabel } from '../constants/labels';
 import { AGENT_GREETING, createBaseSteps, createBaseTasks } from '../data/agentData';
 import type {
   ActivityLogRecord,
@@ -5,6 +6,7 @@ import type {
   AgentWorkflowSummary,
   ChatMessage,
   ExecutionStep,
+  ExternalActionStepInfo,
   StepStatus,
 } from '../types/agent';
 import { ApiError, api } from './api';
@@ -31,77 +33,142 @@ function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+function parseTimestamp(value: string | null | undefined): number {
+  if (!value) return 0;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function clipText(text: string, maxLen = 120): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxLen) return trimmed;
+  return `${trimmed.slice(0, maxLen - 3).trimEnd()}...`;
+}
+
 function summarizeValue(value: unknown): string | null {
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    return trimmed ? (trimmed.length > 140 ? `${trimmed.slice(0, 137)}...` : trimmed) : null;
+    return trimmed ? clipText(trimmed, 130) : null;
   }
+
   const rec = asRecord(value);
   if (!rec) return null;
+
   const preferred =
     asString(rec.summary) ??
     asString(rec.message) ??
     asString(rec.title) ??
     asString(rec.note);
-  if (preferred) return preferred.length > 140 ? `${preferred.slice(0, 137)}...` : preferred;
-  try {
-    const raw = JSON.stringify(rec);
-    return raw.length > 140 ? `${raw.slice(0, 137)}...` : raw;
-  } catch {
-    return null;
+  if (preferred) return clipText(preferred, 130);
+
+  if (Array.isArray(rec.skills)) {
+    return `${rec.skills.length} keahlian dimuat dari profil.`;
   }
+
+  if (typeof rec.saved_count === 'number' && Number.isFinite(rec.saved_count)) {
+    return `${rec.saved_count} peluang layanan berhasil disimpan.`;
+  }
+
+  if (Array.isArray(rec.opportunities)) {
+    return `${rec.opportunities.length} peluang layanan diproses.`;
+  }
+
+  if (Array.isArray(rec.service_packages) || Array.isArray(rec.packages)) {
+    const pkgCount = asArray(rec.service_packages ?? rec.packages).length;
+    return `${pkgCount} paket layanan dihitung.`;
+  }
+
+  const assetType = asString(rec.asset_type);
+  if (assetType) {
+    const assetLabel = formatLabel(ASSET_TYPE_LABELS, assetType, 'aset bisnis');
+    return `Aset ${assetLabel} diproses.`;
+  }
+
+  const description = asString(rec.service_description);
+  if (description) return clipText(description, 120);
+
+  const rationale = asString(rec.rationale);
+  if (rationale) return clipText(rationale, 120);
+
+  return null;
+}
+
+function buildPlanDisplayTitle(plan: UnknownRecord | null, opportunities: UnknownRecord[]): string | null {
+  if (!plan) return null;
+  const version = asNumber(plan.version_number);
+  const versionSuffix = version > 0 ? ` (v${version})` : '';
+
+  const description = asString(plan.service_description);
+  if (description) {
+    const firstSentence = description.split(/[.!?\n]/)[0]?.trim() || description;
+    return `${clipText(firstSentence, 52)}${versionSuffix}`;
+  }
+
+  const targetClient = asString(plan.target_client);
+  if (targetClient) {
+    return `Layanan untuk ${clipText(targetClient, 40)}${versionSuffix}`;
+  }
+
+  const oppId = asString(plan.opportunity_id);
+  const linkedOpp = oppId ? opportunities.find((o) => asString(o.id) === oppId) : undefined;
+  const oppTitle = asString(linkedOpp?.title);
+  if (oppTitle) {
+    return `${clipText(oppTitle, 46)}${versionSuffix}`;
+  }
+
+  return `Rencana Bisnis Aktif${versionSuffix}`;
 }
 
 export function normalizeStepStatus(rawStatus: string | null | undefined): StepStatus {
   const s = (rawStatus ?? '').toLowerCase();
   if (/(completed|success|succeeded|done|approved|executed)/.test(s)) return 'completed';
   if (/(failed|error|rejected)/.test(s)) return 'failed';
-  if (/(waiting_approval|pending_approval|waiting)/.test(s)) return 'waiting';
+  if (/(waiting_approval|pending_approval|waiting|revision_requested)/.test(s)) return 'waiting';
   if (/(running|in_progress|retrying|started|processing)/.test(s)) return 'running';
   return 'pending';
 }
 
 export function statusLabel(status: StepStatus, retryCount = 0): string {
-  switch (status) {
-    case 'completed':
-      return 'Completed';
-    case 'failed':
-      return retryCount > 0 ? `Gagal · Retry ${retryCount}/3` : 'Gagal';
-    case 'running':
-      return retryCount > 0 ? `In Progress · Retry ${retryCount}/3` : 'In Progress';
-    case 'waiting':
-      return 'Menunggu Approval';
-    default:
-      return 'Pending';
+  const base = STEP_STATUS_LABELS[status];
+  if ((status === 'failed' || status === 'running') && retryCount > 0) {
+    return `${base} · Percobaan ${retryCount}/3`;
   }
+  return base;
 }
 
 export function sortLogsDesc(logs: ActivityLogRecord[]): ActivityLogRecord[] {
   return [...logs].sort((a, b) => {
-    const ta = a.created_at ? Date.parse(a.created_at) : 0;
-    const tb = b.created_at ? Date.parse(b.created_at) : 0;
-    if (Number.isNaN(tb) && Number.isNaN(ta)) return 0;
-    if (Number.isNaN(tb)) return -1;
-    if (Number.isNaN(ta)) return 1;
-    return tb - ta;
+    const diff = parseTimestamp(b.created_at) - parseTimestamp(a.created_at);
+    if (diff !== 0) return diff;
+    return (b.step_order ?? 0) - (a.step_order ?? 0);
   });
 }
 
 function mapToolToStepId(toolName: string): string | null {
   const t = toolName.toLowerCase();
+  if (t.includes('export_asset_file') || t.includes('export_file') || t.includes('export') || t.includes('pdf')) {
+    return 's6';
+  }
+  if (t.includes('publish_portfolio') || t.includes('publish')) {
+    return 's7';
+  }
+  if (t.includes('send_pitch_email') || t.includes('send_email') || t.includes('pitch') || t.includes('email') || t.includes('mail')) {
+    return 's8';
+  }
   if (t.includes('get_user_skills') || t.includes('skill_profile')) return 's1';
   if (t.includes('save_skill_analysis') || t.includes('skill_analysis')) return 's2';
   if (t.includes('search_market') || t.includes('opportunit') || t.includes('market_data')) return 's3';
   if (
-    t.includes('asset') ||
+    t.includes('calculate_service_pricing') ||
     t.includes('business_plan') ||
     t.includes('service_package') ||
     t.includes('checklist')
   ) {
     return 's4';
   }
-  if (t.includes('publish') || t.includes('portfolio') || t.includes('export') || t.includes('pdf')) return 's5';
-  if (t.includes('email') || t.includes('pitch') || t.includes('mail')) return 's6';
+  if (t.includes('save_business_asset') || t.includes('generate_business_asset') || t.includes('business_asset')) {
+    return 's5';
+  }
   return null;
 }
 
@@ -118,6 +185,9 @@ function extractActivityLogs(raw: unknown): ActivityLogRecord[] {
   list.forEach((item, index) => {
     const rec = asRecord(item);
     if (!rec) return;
+    const rawLevel = rec.approval_level;
+    const approvalLevel =
+      typeof rawLevel === 'number' || typeof rawLevel === 'string' ? rawLevel : null;
     parsed.push({
       id: asString(rec.id) ?? `log-${index}`,
       user_id: asString(rec.user_id) ?? undefined,
@@ -125,7 +195,7 @@ function extractActivityLogs(raw: unknown): ActivityLogRecord[] {
       approval_request_id: asString(rec.approval_request_id),
       step_order: typeof rec.step_order === 'number' ? rec.step_order : null,
       tool_name: asString(rec.tool_name) ?? 'unknown_tool',
-      approval_level: asString(rec.approval_level),
+      approval_level: approvalLevel,
       status: asString(rec.status) ?? 'pending',
       retry_count: asNumber(rec.retry_count),
       model_used: asString(rec.model_used),
@@ -139,78 +209,335 @@ function extractActivityLogs(raw: unknown): ActivityLogRecord[] {
   return sortLogsDesc(parsed);
 }
 
-function extractWorkflowSummary(raw: unknown, hasSkills: boolean): AgentWorkflowSummary {
-  const root = asRecord(raw) ?? {};
-  const analyses = asArray(root.skill_analyses);
-  const opportunities = asArray(root.opportunities);
-  const businessPlans = asArray(root.business_plans);
-  const businessAssets = asArray(root.business_assets);
-  const approvals = asArray(root.approval_requests);
+function computeExternalStepInfo(
+  approvalsForAction: UnknownRecord[],
+  actionsForAction: UnknownRecord[],
+  actionsByApprovalId: Map<string, UnknownRecord>,
+): ExternalActionStepInfo {
+  const sortedApprovals = [...approvalsForAction].sort(
+    (a, b) =>
+      parseTimestamp(asString(b.decided_at) ?? asString(b.created_at)) -
+      parseTimestamp(asString(a.decided_at) ?? asString(a.created_at)),
+  );
 
-  const latestAnalysis = asRecord(analyses[0]);
-  const selectedOpp =
-    opportunities.map(asRecord).find((o) => o?.is_selected === true) ?? null;
+  const sortedActions = [...actionsForAction].sort(
+    (a, b) =>
+      parseTimestamp(asString(b.executed_at) ?? asString(b.created_at)) -
+      parseTimestamp(asString(a.executed_at) ?? asString(a.created_at)),
+  );
 
-  const activePlan =
-    businessPlans.map(asRecord).find((p) => p?.is_current_version === true) ??
-    asRecord(businessPlans[0]);
+  const pendingApproval = sortedApprovals.find(
+    (rec) => (asString(rec.decision) ?? '').toLowerCase() === 'pending',
+  );
+  if (pendingApproval) {
+    return {
+      state: 'pending_decision',
+      timestamp: asString(pendingApproval.created_at),
+      errorMessage: null,
+    };
+  }
 
-  const activeAssets = businessAssets
-    .map(asRecord)
-    .filter((a) => a && a.is_current_version !== false);
+  const approvedApprovals = sortedApprovals.filter(
+    (rec) => (asString(rec.decision) ?? '').toLowerCase() === 'approved',
+  );
 
-  let pendingApprovalsCount = 0;
-  let hasPendingPublishApproval = false;
-  let hasExecutedPublishApproval = false;
-  let hasPendingEmailApproval = false;
-  let hasExecutedEmailApproval = false;
+  const processingApprovalAction = approvedApprovals
+    .map((rec) => actionsByApprovalId.get(asString(rec.id) ?? ''))
+    .find((act) => (asString(act?.execution_status) ?? '').toLowerCase() === 'pending');
 
-  for (const item of approvals) {
-    const rec = asRecord(item);
-    if (!rec) continue;
-    const status = (asString(rec.status) ?? '').toLowerCase();
-    const action = (asString(rec.action_type) ?? asString(rec.target_entity_type) ?? '').toLowerCase();
-    const isPending = status === 'pending' || status === 'pending_approval' || status === 'waiting';
-    const isExecuted = status === 'approved' || status === 'executed' || status === 'completed';
+  if (processingApprovalAction) {
+    return {
+      state: 'processing',
+      timestamp: asString(processingApprovalAction.created_at),
+      errorMessage: null,
+    };
+  }
 
-    if (isPending) pendingApprovalsCount += 1;
+  const unexecutedApproved = approvedApprovals.find((rec) => {
+    const id = asString(rec.id);
+    return id ? !actionsByApprovalId.has(id) : false;
+  });
+  if (unexecutedApproved) {
+    return {
+      state: 'ready_to_execute',
+      timestamp: asString(unexecutedApproved.decided_at) ?? asString(unexecutedApproved.created_at),
+      errorMessage: null,
+    };
+  }
 
-    if (/(email|pitch|mail)/.test(action)) {
-      if (isPending) hasPendingEmailApproval = true;
-      if (isExecuted) hasExecutedEmailApproval = true;
-    } else if (/(publish|portfolio|export|pdf|asset)/.test(action)) {
-      if (isPending) hasPendingPublishApproval = true;
-      if (isExecuted) hasExecutedPublishApproval = true;
+  const latestAction = sortedActions[0];
+  const latestApproval = sortedApprovals[0];
+  const latestActionTs = parseTimestamp(
+    asString(latestAction?.executed_at) ?? asString(latestAction?.created_at),
+  );
+  const latestApprovalTs = parseTimestamp(
+    asString(latestApproval?.decided_at) ?? asString(latestApproval?.created_at),
+  );
+  const latestDecision = (asString(latestApproval?.decision) ?? '').toLowerCase();
+
+  if (
+    latestApproval &&
+    latestApprovalTs > latestActionTs &&
+    (latestDecision === 'revision_requested' || latestDecision === 'rejected')
+  ) {
+    return {
+      state: latestDecision,
+      timestamp: asString(latestApproval.decided_at) ?? asString(latestApproval.created_at),
+      errorMessage: asString(latestApproval.revision_notes),
+    };
+  }
+
+  if (latestAction) {
+    const execStatus = (asString(latestAction.execution_status) ?? '').toLowerCase();
+    const actionTs = asString(latestAction.executed_at) ?? asString(latestAction.created_at);
+    if (execStatus === 'pending') {
+      return { state: 'processing', timestamp: actionTs, errorMessage: null };
+    }
+    if (execStatus === 'success') {
+      return { state: 'succeeded', timestamp: actionTs, errorMessage: null };
+    }
+    if (execStatus === 'failed') {
+      return {
+        state: 'failed',
+        timestamp: actionTs,
+        errorMessage: asString(latestAction.error_message),
+      };
     }
   }
 
+  if (latestApproval && (latestDecision === 'revision_requested' || latestDecision === 'rejected')) {
+    return {
+      state: latestDecision,
+      timestamp: asString(latestApproval.decided_at) ?? asString(latestApproval.created_at),
+      errorMessage: asString(latestApproval.revision_notes),
+    };
+  }
+
+  return { state: 'none', timestamp: null, errorMessage: null };
+}
+
+function extractWorkflowSummary(raw: unknown): AgentWorkflowSummary {
+  const root = asRecord(raw) ?? {};
+  const analyses = asArray(root.skill_analyses).map(asRecord).filter((v): v is UnknownRecord => v !== null);
+  const opportunities = asArray(root.opportunities).map(asRecord).filter((v): v is UnknownRecord => v !== null);
+  const businessPlans = asArray(root.business_plans).map(asRecord).filter((v): v is UnknownRecord => v !== null);
+  const businessAssets = asArray(root.business_assets).map(asRecord).filter((v): v is UnknownRecord => v !== null);
+  const approvalHistory = asArray(root.approval_history).map(asRecord).filter((v): v is UnknownRecord => v !== null);
+  const externalActions = asArray(root.external_actions).map(asRecord).filter((v): v is UnknownRecord => v !== null);
+
+  const latestAnalysis = analyses[0] ?? null;
+  const selectedOpp =
+    [...opportunities]
+      .filter((o) => o.is_selected === true)
+      .sort(
+        (a, b) =>
+          parseTimestamp(asString(b.updated_at) ?? asString(b.created_at)) -
+          parseTimestamp(asString(a.updated_at) ?? asString(a.created_at)),
+      )[0] ?? null;
+
+  const selectedOpportunityId = asString(selectedOpp?.id);
+
+  const currentPlans = [...businessPlans]
+    .filter((p) => p.is_current_version === true)
+    .sort((a, b) => {
+      const timeDiff =
+        parseTimestamp(asString(b.updated_at) ?? asString(b.created_at)) -
+        parseTimestamp(asString(a.updated_at) ?? asString(a.created_at));
+      if (timeDiff !== 0) return timeDiff;
+      return asNumber(b.version_number) - asNumber(a.version_number);
+    });
+
+  const activePlan =
+    (selectedOpportunityId
+      ? currentPlans.find((p) => asString(p.opportunity_id) === selectedOpportunityId)
+      : undefined) ??
+    currentPlans[0] ??
+    businessPlans[0] ??
+    null;
+
+  const activeAssets = businessAssets.filter((a) => a.is_current_version !== false);
+
+  const actionsByApprovalId = new Map<string, UnknownRecord>();
+  for (const act of externalActions) {
+    const reqId = asString(act.approval_request_id);
+    if (reqId && !actionsByApprovalId.has(reqId)) {
+      actionsByApprovalId.set(reqId, act);
+    }
+  }
+
+  let pendingApprovalsCount = 0;
+  let readyToExecuteCount = 0;
+
+  for (const req of approvalHistory) {
+    const decision = (asString(req.decision) ?? '').toLowerCase();
+    const reqId = asString(req.id);
+    if (decision === 'pending') {
+      pendingApprovalsCount += 1;
+    } else if (decision === 'approved' && reqId && !actionsByApprovalId.has(reqId)) {
+      readyToExecuteCount += 1;
+    }
+  }
+
+  const exportApprovals = approvalHistory.filter(
+    (r) => (asString(r.action_type) ?? '').toLowerCase() === 'export_asset_file',
+  );
+  const publishApprovals = approvalHistory.filter(
+    (r) => (asString(r.action_type) ?? '').toLowerCase() === 'publish_portfolio',
+  );
+  const emailApprovals = approvalHistory.filter(
+    (r) => (asString(r.action_type) ?? '').toLowerCase() === 'send_pitch_email',
+  );
+
+  const exportActions = externalActions.filter(
+    (a) => (asString(a.action_type) ?? '').toLowerCase() === 'export_file',
+  );
+  const publishActions = externalActions.filter(
+    (a) => (asString(a.action_type) ?? '').toLowerCase() === 'publish_portfolio',
+  );
+  const emailActions = externalActions.filter(
+    (a) => (asString(a.action_type) ?? '').toLowerCase() === 'send_email',
+  );
+
+  const assetTypeById = new Map<string, string>();
+  for (const asset of businessAssets) {
+    const id = asString(asset.id);
+    const assetType = asString(asset.asset_type);
+    if (id && assetType) assetTypeById.set(id, assetType);
+  }
+
+  const exportedFormatsSet = new Set<'pdf' | 'html'>();
+  for (const act of exportActions) {
+    if ((asString(act.execution_status) ?? '').toLowerCase() !== 'success') continue;
+    const url = (asString(act.exported_file_url) ?? '').toLowerCase();
+    const assetId = asString(act.business_asset_id);
+    const assetType = assetId ? assetTypeById.get(assetId) : undefined;
+    if (url.endsWith('.pdf') || assetType === 'proposal_pdf') exportedFormatsSet.add('pdf');
+    if (url.endsWith('.html') || url.endsWith('.htm') || assetType === 'portfolio_html') {
+      exportedFormatsSet.add('html');
+    }
+  }
+
+  const latestVersion = asNumber(activePlan?.version_number);
+
   return {
-    hasSkills,
     latestAnalysisId: asString(latestAnalysis?.id),
     opportunitiesCount: opportunities.length,
-    selectedOpportunityId: asString(selectedOpp?.id),
+    selectedOpportunityId,
     selectedOpportunityTitle:
       asString(selectedOpp?.title) ??
-      asString(selectedOpp?.service_title) ??
       (selectedOpp ? 'Peluang terpilih' : null),
     latestBusinessPlanId: asString(activePlan?.id),
-    latestBusinessPlanTitle:
-      asString(activePlan?.title) ??
-      asString(activePlan?.business_name) ??
-      asString(activePlan?.value_proposition) ??
-      (activePlan ? 'Rencana Bisnis Aktif' : null),
+    latestBusinessPlanTitle: buildPlanDisplayTitle(activePlan, opportunities),
+    latestBusinessPlanVersion: latestVersion > 0 ? latestVersion : null,
     assetsCount: activeAssets.length,
     pendingApprovalsCount,
-    hasPendingPublishApproval,
-    hasExecutedPublishApproval,
-    hasPendingEmailApproval,
-    hasExecutedEmailApproval,
+    readyToExecuteCount,
+    exportAction: computeExternalStepInfo(exportApprovals, exportActions, actionsByApprovalId),
+    exportedFormats: [...exportedFormatsSet],
+    publishAction: computeExternalStepInfo(publishApprovals, publishActions, actionsByApprovalId),
+    emailAction: computeExternalStepInfo(emailApprovals, emailActions, actionsByApprovalId),
   };
+}
+
+function buildExportSuccessSummary(formats: ('pdf' | 'html')[]): string {
+  const hasPdf = formats.includes('pdf');
+  const hasHtml = formats.includes('html');
+  if (hasPdf && hasHtml) {
+    return 'Proposal PDF dan Portofolio HTML sudah diekspor ke penyimpanan privat.';
+  }
+  if (hasPdf) {
+    return 'Proposal PDF sudah diekspor ke penyimpanan privat.';
+  }
+  if (hasHtml) {
+    return 'Portofolio HTML sudah diekspor ke penyimpanan privat.';
+  }
+  return 'Berkas aset sudah diekspor ke penyimpanan privat.';
+}
+
+function applyExternalStepState(
+  info: ExternalActionStepInfo,
+  successSummary: string,
+  defaultTool: string,
+  defaultLevel: number,
+  log: ActivityLogRecord | undefined,
+): Pick<ExecutionStep, 'status' | 'label' | 'retryCount' | 'errorDetail' | 'createdAt' | 'approvalLevel' | 'summary' | 'tool'> | null {
+  if (info.state === 'none') return null;
+
+  const base = {
+    tool: defaultTool,
+    approvalLevel: log?.approval_level ?? defaultLevel,
+    createdAt: info.timestamp ?? log?.created_at ?? null,
+    retryCount: 0,
+  };
+
+  switch (info.state) {
+    case 'pending_decision':
+      return {
+        ...base,
+        status: 'waiting',
+        label: 'Menunggu Persetujuan',
+        errorDetail: null,
+        summary: 'Pengajuan sudah dikirim dan menunggu keputusan di halaman Persetujuan.',
+      };
+    case 'ready_to_execute':
+      return {
+        ...base,
+        status: 'waiting',
+        label: 'Siap Dieksekusi',
+        errorDetail: null,
+        summary: 'Sudah disetujui. Jalankan eksekusi melalui halaman Persetujuan.',
+      };
+    case 'processing':
+      return {
+        ...base,
+        status: 'running',
+        label: 'Sedang Diproses',
+        errorDetail: null,
+        summary: 'Aksi eksternal sedang diproses oleh server.',
+      };
+    case 'succeeded':
+      return {
+        ...base,
+        status: 'completed',
+        label: 'Selesai',
+        errorDetail: null,
+        summary: successSummary,
+      };
+    case 'failed':
+      return {
+        ...base,
+        status: 'failed',
+        label: 'Gagal',
+        errorDetail: info.errorMessage ?? log?.error_detail ?? 'Eksekusi aksi eksternal gagal.',
+        summary: null,
+      };
+    case 'revision_requested':
+      return {
+        ...base,
+        status: 'waiting',
+        label: 'Perlu Revisi',
+        errorDetail: null,
+        summary: info.errorMessage
+          ? `Catatan revisi: ${clipText(info.errorMessage, 110)}`
+          : 'Pengajuan meminta revisi sebelum dapat dieksekusi.',
+      };
+    case 'rejected':
+      return {
+        ...base,
+        status: 'failed',
+        label: 'Ditolak',
+        errorDetail: info.errorMessage ?? 'Pengajuan ditolak di halaman Persetujuan.',
+        summary: null,
+      };
+    default:
+      return null;
+  }
 }
 
 export function buildStepsFromBackend(
   summary: AgentWorkflowSummary | null,
   logs: ActivityLogRecord[],
+  hasSkills = false,
 ): ExecutionStep[] {
   const steps = createBaseSteps();
   const latestByStep = new Map<string, ActivityLogRecord>();
@@ -225,35 +552,80 @@ export function buildStepsFromBackend(
   return steps.map((step) => {
     const log = latestByStep.get(step.id);
     let status: StepStatus = step.status;
+    let label = step.label;
     let tool = step.tool;
     let retryCount = 0;
+    let errorDetail: string | null = log?.error_detail ?? null;
+    let createdAt: string | null = log?.created_at ?? null;
+    let approvalLevel: number | string | null = log?.approval_level ?? step.approvalLevel ?? null;
+    let summaryText: string | null = summarizeValue(log?.output_summary);
 
     if (log) {
       status = normalizeStepStatus(log.status);
       tool = log.tool_name;
       retryCount = asNumber(log.retry_count);
+      label = statusLabel(status, retryCount);
+    }
+
+    if (step.id === 's1' && hasSkills && status === 'pending') {
+      status = 'completed';
+      label = statusLabel(status);
     }
 
     if (summary) {
-      if (step.id === 's1' && summary.hasSkills && status === 'pending') {
-        status = 'completed';
-      }
       if (step.id === 's2' && summary.latestAnalysisId && status !== 'failed') {
         status = 'completed';
+        label = statusLabel(status);
       }
       if (step.id === 's3' && summary.opportunitiesCount > 0 && status !== 'failed') {
         status = 'completed';
+        label = statusLabel(status);
       }
-      if (step.id === 's4' && summary.assetsCount > 0 && status !== 'failed') {
+      if (step.id === 's4' && summary.latestBusinessPlanId && status !== 'failed') {
         status = 'completed';
+        label = statusLabel(status);
       }
-      if (step.id === 's5') {
-        if (summary.hasPendingPublishApproval) status = 'waiting';
-        else if (summary.hasExecutedPublishApproval && status !== 'failed') status = 'completed';
+      if (step.id === 's5' && summary.assetsCount > 0 && status !== 'failed') {
+        status = 'completed';
+        label = statusLabel(status);
       }
-      if (step.id === 's6') {
-        if (summary.hasPendingEmailApproval) status = 'waiting';
-        else if (summary.hasExecutedEmailApproval && status !== 'failed') status = 'completed';
+
+      const externalPatch =
+        step.id === 's6'
+          ? applyExternalStepState(
+              summary.exportAction,
+              buildExportSuccessSummary(summary.exportedFormats),
+              step.tool,
+              2,
+              log,
+            )
+          : step.id === 's7'
+            ? applyExternalStepState(
+                summary.publishAction,
+                'Halaman portofolio berhasil dipublikasikan.',
+                step.tool,
+                3,
+                log,
+              )
+            : step.id === 's8'
+              ? applyExternalStepState(
+                  summary.emailAction,
+                  'Email penawaran berhasil dikirim.',
+                  step.tool,
+                  3,
+                  log,
+                )
+              : null;
+
+      if (externalPatch) {
+        status = externalPatch.status;
+        label = externalPatch.label;
+        tool = externalPatch.tool;
+        retryCount = externalPatch.retryCount ?? 0;
+        errorDetail = externalPatch.errorDetail ?? null;
+        createdAt = externalPatch.createdAt ?? null;
+        approvalLevel = externalPatch.approvalLevel ?? null;
+        summaryText = externalPatch.summary ?? null;
       }
     }
 
@@ -261,13 +633,13 @@ export function buildStepsFromBackend(
       ...step,
       tool,
       status,
-      label: statusLabel(status, retryCount),
+      label,
       modelUsed: log?.model_used ?? null,
       retryCount,
-      errorDetail: log?.error_detail ?? null,
-      createdAt: log?.created_at ?? null,
-      approvalLevel: log?.approval_level ?? null,
-      summary: summarizeValue(log?.output_summary),
+      errorDetail,
+      createdAt,
+      approvalLevel,
+      summary: summaryText,
     };
   });
 }
@@ -298,7 +670,7 @@ export function summarizeWorkflowResult(
   if (kind === 'skill_opportunity') {
     const opps = asArray(rec.opportunities);
     return opps.length > 0
-      ? `Analisis skill & riset peluang selesai! ${opps.length} peluang layanan baru sudah disimpan. Buka halaman Peluang & Riset Pasar untuk memilih satu.`
+      ? `Analisis skill & riset peluang selesai! ${opps.length} peluang layanan baru sudah disimpan. Buka halaman Peluang untuk memilih satu.`
       : 'Analisis skill selesai dijalankan dan hasilnya telah disimpan.';
   }
 
@@ -306,15 +678,15 @@ export function summarizeWorkflowResult(
     const plan = asRecord(rec.business_plan);
     const packages = asArray(plan?.service_packages);
     const checklists = asArray(plan?.checklist_items);
-    const title = asString(plan?.title) ?? asString(plan?.business_name);
+    const title = buildPlanDisplayTitle(plan, []);
     const label = title ? `"${title}"` : 'Rencana bisnis baru';
-    return `${label} berhasil disusun (${packages.length} paket layanan, ${checklists.length} item checklist). Buka halaman Rencana Bisnis untuk meninjaunya.`;
+    return `${label} berhasil disusun (${packages.length} paket layanan, ${checklists.length} langkah kerja). Buka halaman Rencana Bisnis untuk meninjaunya.`;
   }
 
   const assets = asArray(rec.assets);
   return assets.length > 0
-    ? `${assets.length} draf aset bisnis selesai dibuat dan disimpan sebagai versi draf. Langkah ekspor, publikasi, dan pengiriman email menunggu persetujuanmu di Pusat Persetujuan.`
-    : 'Pembuatan draf aset selesai dijalankan. Periksa halaman Pratinjau Aset dan Pusat Persetujuan.';
+    ? `${assets.length} draf aset bisnis selesai dibuat dan disimpan sebagai versi draf. Langkah ekspor, publikasi, dan pengiriman email menunggu persetujuanmu di halaman Persetujuan.`
+    : 'Pembuatan draf aset selesai dijalankan. Periksa halaman Pratinjau Aset dan halaman Persetujuan.';
 }
 
 export const agentService = {
@@ -356,9 +728,9 @@ export const agentService = {
     }
   },
 
-  async fetchSnapshot(hasSkills: boolean): Promise<AgentWorkflowSummary> {
+  async fetchSnapshot(): Promise<AgentWorkflowSummary> {
     const raw = await api.get<unknown>('/dashboard/saved-projects?include_all_versions=false');
-    return extractWorkflowSummary(raw, hasSkills);
+    return extractWorkflowSummary(raw);
   },
 
   async fetchActivityLogs(options?: {
@@ -401,6 +773,6 @@ export const agentService = {
     if (params?.businessPlanId) body.business_plan_id = params.businessPlanId;
     const trimmed = params?.customNotes?.trim();
     if (trimmed) body.custom_notes = trimmed;
-    return api.post<unknown>('/agent/workflows/asset-generation', body);
+    return api.post<unknown>('/agent/workflows/business-assets', body);
   },
 };

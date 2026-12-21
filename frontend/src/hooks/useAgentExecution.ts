@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatActivityLogStatus } from '../constants/labels';
 import { useAuth } from '../context/useAuth';
 import {
   agentService,
@@ -21,10 +22,13 @@ let messageCounter = 0;
 const nextMessageId = () => `msg-${Date.now()}-${messageCounter++}`;
 
 const WORKFLOW_START_LABEL: Record<WorkflowKind, string> = {
-  skill_opportunity: 'Menjalankan Analisis Skill & Riset Peluang ke backend…',
-  business_plan: 'Menyusun Rencana Bisnis & Paket Harga ke backend…',
-  asset_generation: 'Membuat Draf Aset Bisnis ke backend (berhenti di gerbang approval)…',
+  skill_opportunity: 'Menjalankan Analisis Skill & Riset Peluang ke server…',
+  business_plan: 'Menyusun Rencana Bisnis & Paket Harga ke server…',
+  asset_generation: 'Membuat Draf Aset Bisnis ke server (menunggu persetujuan sebelum eksekusi)…',
 };
+
+const WORKFLOW_KEYWORD_REGEX =
+  /(aset|portofolio|portfolio|proposal|pitch|draf|draft|rencana|plan|harga|paket|tarif|checklist|strategi|analisis|riset|peluang|skill|ulang|retry|cari ide)/;
 
 interface ContextState {
   userId: string;
@@ -40,7 +44,7 @@ interface TelemetryState {
   error: string | null;
 }
 
-/** Seluruh data halaman AI Workspace: konteks skill, 3 workflow nyata, dan log aktivitas backend. */
+/** Seluruh data halaman Ruang Kerja AI: konteks skill, 3 alur kerja nyata, dan log aktivitas server. */
 export function useAgentExecution() {
   const { user } = useAuth();
   const userId = user?.id ?? 'guest';
@@ -117,11 +121,11 @@ export function useAgentExecution() {
     };
   }, [userId, isDemo, contextAttempt]);
 
-  // Muat status workflow nyata (saved-projects) & log aktivitas backend
+  // Muat status nyata (saved-projects) & log aktivitas server sekali per akun/refresh
   useEffect(() => {
     let alive = true;
     Promise.all([
-      agentService.fetchSnapshot(hasSkills),
+      agentService.fetchSnapshot(),
       agentService.fetchActivityLogs({ limit: 30 }),
     ])
       .then(([nextSummary, nextLogs]) => {
@@ -149,7 +153,7 @@ export function useAgentExecution() {
     return () => {
       alive = false;
     };
-  }, [userId, hasSkills, logsAttempt]);
+  }, [userId, logsAttempt]);
 
   const appendMessages = useCallback(
     (incoming: ChatMessage[]) => {
@@ -163,34 +167,31 @@ export function useAgentExecution() {
     [userId],
   );
 
-  const refreshTelemetry = useCallback(
-    async (skillsReady = hasSkills) => {
-      try {
-        const [nextSummary, nextLogs] = await Promise.all([
-          agentService.fetchSnapshot(skillsReady),
-          agentService.fetchActivityLogs({ limit: 30 }),
-        ]);
-        setTelemetryState({
-          userId,
-          summary: nextSummary,
-          logs: nextLogs,
-          loaded: true,
-          error: null,
-        });
-        return { summary: nextSummary, logs: nextLogs };
-      } catch (err) {
-        setTelemetryState((prev) => ({
-          userId,
-          summary: prev.userId === userId ? prev.summary : null,
-          logs: prev.userId === userId ? prev.logs : [],
-          loaded: true,
-          error: getErrorMessage(err),
-        }));
-        return null;
-      }
-    },
-    [userId, hasSkills],
-  );
+  const refreshTelemetry = useCallback(async () => {
+    try {
+      const [nextSummary, nextLogs] = await Promise.all([
+        agentService.fetchSnapshot(),
+        agentService.fetchActivityLogs({ limit: 30 }),
+      ]);
+      setTelemetryState({
+        userId,
+        summary: nextSummary,
+        logs: nextLogs,
+        loaded: true,
+        error: null,
+      });
+      return { summary: nextSummary, logs: nextLogs };
+    } catch (err) {
+      setTelemetryState((prev) => ({
+        userId,
+        summary: prev.userId === userId ? prev.summary : null,
+        logs: prev.userId === userId ? prev.logs : [],
+        loaded: true,
+        error: getErrorMessage(err),
+      }));
+      return null;
+    }
+  }, [userId]);
 
   const reloadContext = useCallback(() => {
     setContextState({ userId, data: null, error: false });
@@ -208,7 +209,10 @@ export function useAgentExecution() {
     setLogsAttempt((current) => current + 1);
   }, [userId]);
 
-  const steps = useMemo(() => buildStepsFromBackend(summary, logs), [summary, logs]);
+  const steps = useMemo(
+    () => buildStepsFromBackend(summary, logs, hasSkills),
+    [summary, logs, hasSkills],
+  );
 
   const tasks = useMemo(() => {
     const base = buildTasksFromSummary(summary);
@@ -251,7 +255,7 @@ export function useAgentExecution() {
           {
             id: nextMessageId(),
             role: 'agent',
-            text: 'Belum ada peluang yang dipilih. Buka halaman Peluang & Riset Pasar dan pilih 1 peluang terlebih dahulu sebelum menyusun Rencana Bisnis.',
+            text: 'Belum ada peluang yang dipilih. Buka halaman Peluang dan pilih 1 peluang terlebih dahulu sebelum menyusun Rencana Bisnis.',
           },
         ]);
         return;
@@ -292,12 +296,12 @@ export function useAgentExecution() {
           { id: nextMessageId(), role: 'agent', text: summarizeWorkflowResult(kind, result) },
         ]);
 
-        // Segarkan konteks skill + snapshot DB + log aktivitas setelah workflow selesai
+        // Segarkan konteks skill + snapshot DB + log aktivitas setelah alur kerja selesai
         const updatedContext = await skillService.load(userId, isDemo).catch(() => null);
         if (updatedContext) {
           setContextState({ userId, data: updatedContext, error: false });
         }
-        await refreshTelemetry((updatedContext?.profile.skills.length ?? 0) > 0 || hasSkills);
+        await refreshTelemetry();
       } catch (err) {
         appendMessages([
           {
@@ -306,8 +310,8 @@ export function useAgentExecution() {
             text: `Eksekusi gagal: ${getErrorMessage(err)}`,
           },
         ]);
-        // Tetap segarkan log agar catatan error_detail dari backend tampil
-        await refreshTelemetry(hasSkills);
+        // Tetap segarkan log agar catatan error dari server tampil
+        await refreshTelemetry();
       } finally {
         setActiveWorkflow(null);
         setRetryingStepId(null);
@@ -323,15 +327,18 @@ export function useAgentExecution() {
 
       appendMessages([{ id: nextMessageId(), role: 'user', text }]);
       const lower = text.toLowerCase();
+      const isStatusQuery =
+        /(approval|setuju|menunggu|persetujuan|\blog\b|riwayat|status)/.test(lower) ||
+        (/^cek\b/.test(lower) && !WORKFLOW_KEYWORD_REGEX.test(lower));
 
-      if (/(approval|setuju|menunggu|persetujuan|log|riwayat|status|cek)/.test(lower)) {
-        void refreshTelemetry(hasSkills).then((refreshed) => {
+      if (isStatusQuery) {
+        void refreshTelemetry().then((refreshed) => {
           if (!refreshed) {
             appendMessages([
               {
                 id: nextMessageId(),
                 role: 'agent',
-                text: 'Gagal memuat status terbaru dari server. Coba tekan Segarkan di panel log.',
+                text: 'Gagal memuat status terbaru dari server. Coba tekan Segarkan log.',
               },
             ]);
             return;
@@ -340,13 +347,26 @@ export function useAgentExecution() {
           const totalLogs = refreshed.logs.length;
           const latest = refreshed.logs[0];
           const latestInfo = latest
-            ? ` Log terakhir: ${latest.tool_name} (${latest.status}).`
+            ? ` Log terakhir: ${latest.tool_name} (${formatActivityLogStatus(latest.status)}).`
             : '';
+          const completedExternal = [
+            s.exportAction.state === 'succeeded' ? 'ekspor berkas' : null,
+            s.publishAction.state === 'succeeded' ? 'publikasi portofolio' : null,
+            s.emailAction.state === 'succeeded' ? 'kirim email' : null,
+          ].filter(Boolean);
+          const externalInfo =
+            completedExternal.length > 0
+              ? ` Aksi eksternal selesai: ${completedExternal.join(', ')}.`
+              : '';
+          const readyInfo =
+            s.readyToExecuteCount > 0
+              ? ` ${s.readyToExecuteCount} pengajuan sudah disetujui dan siap dieksekusi.`
+              : '';
           appendMessages([
             {
               id: nextMessageId(),
               role: 'agent',
-              text: `Status saat ini: ${s.opportunitiesCount} peluang (${s.selectedOpportunityTitle ? `terpilih: ${s.selectedOpportunityTitle}` : 'belum ada yang dipilih'}), ${s.latestBusinessPlanId ? 'rencana bisnis aktif tersedia' : 'belum ada rencana bisnis'}, ${s.assetsCount} draf aset, ${s.pendingApprovalsCount} persetujuan menunggu di Pusat Persetujuan, dan ${totalLogs} entri log tercatat.${latestInfo}`,
+              text: `Status saat ini: ${s.opportunitiesCount} peluang (${s.selectedOpportunityTitle ? `terpilih: ${s.selectedOpportunityTitle}` : 'belum ada yang dipilih'}), ${s.latestBusinessPlanTitle ? `rencana aktif "${s.latestBusinessPlanTitle}"` : 'belum ada rencana bisnis'}, ${s.assetsCount} draf aset, ${s.pendingApprovalsCount} pengajuan menunggu keputusan di halaman Persetujuan,${readyInfo} dan ${totalLogs} entri log tercatat.${externalInfo}${latestInfo}`,
             },
           ]);
         });
@@ -372,11 +392,11 @@ export function useAgentExecution() {
         {
           id: nextMessageId(),
           role: 'agent',
-          text: 'Aku menjalankan 3 alur kerja nyata yang terhubung ke backend: "Analisis skill & riset peluang", "Susun rencana bisnis & harga", dan "Buat draf aset bisnis". Pilih salah satu tombol alur kerja di bawah atau tulis perintah sesuai tahapnya.',
+          text: 'Aku menjalankan 3 alur kerja nyata yang terhubung ke server: "Analisis skill & riset peluang", "Susun rencana bisnis & harga", dan "Buat draf aset bisnis". Pilih salah satu tombol alur kerja di atas atau tulis perintah sesuai tahapnya.',
         },
       ]);
     },
-    [activeWorkflow, appendMessages, hasSkills, refreshTelemetry, runWorkflow],
+    [activeWorkflow, appendMessages, refreshTelemetry, runWorkflow],
   );
 
   const retryStep = useCallback(
@@ -391,16 +411,12 @@ export function useAgentExecution() {
       }
 
       if (stepId === 's4') {
-        const lowerTool = target.tool.toLowerCase();
-        if (
-          lowerTool.includes('business_plan') ||
-          lowerTool.includes('service_package') ||
-          !summary?.latestBusinessPlanId
-        ) {
-          void runWorkflow('business_plan', undefined, stepId);
-        } else {
-          void runWorkflow('asset_generation', undefined, stepId);
-        }
+        void runWorkflow('business_plan', undefined, stepId);
+        return;
+      }
+
+      if (stepId === 's5') {
+        void runWorkflow('asset_generation', undefined, stepId);
         return;
       }
 
@@ -408,11 +424,11 @@ export function useAgentExecution() {
         {
           id: nextMessageId(),
           role: 'agent',
-          text: 'Langkah publikasi dan pengiriman email dilindungi Gerbang Persetujuan. Silakan tinjau ulang melalui halaman Pusat Persetujuan.',
+          text: 'Langkah ekspor berkas, publikasi portofolio, dan pengiriman email dilindungi halaman Persetujuan. Silakan tinjau atau jalankan ulang dari sana.',
         },
       ]);
     },
-    [activeWorkflow, appendMessages, runWorkflow, steps, summary?.latestBusinessPlanId],
+    [activeWorkflow, appendMessages, runWorkflow, steps],
   );
 
   const toggleTask = useCallback(
@@ -445,9 +461,9 @@ export function useAgentExecution() {
   const currentTask = activeWorkflow
     ? WORKFLOW_START_LABEL[activeWorkflow].replace('…', '')
     : waiting
-      ? `Menunggu approval: ${waiting.title.toLowerCase()}`
+      ? `${waiting.label}: ${waiting.title.toLowerCase()}`
       : failed
-        ? `Perlu coba lagi: ${failed.title.toLowerCase()}`
+        ? `${failed.label}: ${failed.title.toLowerCase()}`
         : doneSteps === steps.length
           ? 'Semua langkah selesai'
           : 'Menunggu instruksi';

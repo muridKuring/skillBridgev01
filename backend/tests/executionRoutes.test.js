@@ -139,13 +139,15 @@ describe('HTTP Integration Tests: /api/executions/* & Approval Guard E2E (Tahap 
             decision: 'approved',
         };
 
-        // State in-memory untuk mensimulasikan siklus hidup external_actions di database
+        // State in-memory untuk mensimulasikan siklus hidup external_actions & agent_activity_logs di database
         let storedExternalAction = null;
+        const storedActivityLogs = [];
 
         const mockDb = {
             from(table) {
                 let mode = 'select';
                 let updatePayload = null;
+                let insertedActivityLog = null;
                 const builder = {
                     select() { return builder; },
                     eq() { return builder; },
@@ -157,10 +159,18 @@ describe('HTTP Integration Tests: /api/executions/* & Approval Guard E2E (Tahap 
                     },
                     insert(payload) {
                         mode = 'insert';
-                        storedExternalAction = {
-                            id: 'ext-e2e-1',
-                            ...payload,
-                        };
+                        if (table === 'external_actions') {
+                            storedExternalAction = {
+                                id: 'ext-e2e-1',
+                                ...payload,
+                            };
+                        } else if (table === 'agent_activity_logs') {
+                            insertedActivityLog = {
+                                id: `log-e2e-${storedActivityLogs.length + 1}`,
+                                ...payload,
+                            };
+                            storedActivityLogs.push(insertedActivityLog);
+                        }
                         return builder;
                     },
                     update(payload) {
@@ -183,6 +193,9 @@ describe('HTTP Integration Tests: /api/executions/* & Approval Guard E2E (Tahap 
                     single() {
                         if (table === 'external_actions') {
                             return Promise.resolve({ data: storedExternalAction, error: null });
+                        }
+                        if (table === 'agent_activity_logs') {
+                            return Promise.resolve({ data: insertedActivityLog, error: null });
                         }
                         return Promise.resolve({
                             data: { ...pitchAsset, ...updatePayload },
@@ -251,5 +264,14 @@ describe('HTTP Integration Tests: /api/executions/* & Approval Guard E2E (Tahap 
         assert.equal(secondRes.status, 409);
         assert.equal(secondBody.success, false);
         assert.equal(secondBody.error.code, 'DUPLICATE_EXTERNAL_ACTION');
+
+        // 3. Pastikan log eksekusi tercatat sekali di agent_activity_logs (tidak terduplikasi saat 409)
+        assert.equal(storedActivityLogs.length, 1);
+        assert.equal(storedActivityLogs[0].tool_name, 'send_pitch_email');
+        assert.equal(storedActivityLogs[0].approval_level, 3);
+        assert.equal(storedActivityLogs[0].step_order, 8);
+        assert.equal(storedActivityLogs[0].status, 'success');
+        assert.equal(storedActivityLogs[0].approval_request_id, approvalId);
+        assert.equal(storedActivityLogs[0].business_plan_id, planId);
     });
 });

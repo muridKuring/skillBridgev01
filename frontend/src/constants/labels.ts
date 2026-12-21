@@ -195,3 +195,50 @@ export function getSupabaseAuthErrorMessage(error: unknown): string {
     }
     return 'Terjadi kesalahan saat memproses autentikasi.';
 }
+
+export const STEP_STATUS_LABELS = {
+    completed: 'Selesai',
+    failed: 'Gagal',
+    running: 'Sedang Berjalan',
+    waiting: 'Menunggu Persetujuan',
+    pending: 'Menunggu',
+} as const;
+
+export const ACTIVITY_LOG_STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu',
+    running: 'Sedang Berjalan',
+    in_progress: 'Sedang Berjalan',
+    retrying: 'Mencoba Ulang',
+    started: 'Dimulai',
+    processing: 'Sedang Diproses',
+    waiting: 'Menunggu',
+    waiting_approval: 'Menunggu Persetujuan',
+    pending_approval: 'Menunggu Persetujuan',
+    success: 'Berhasil',
+    succeeded: 'Berhasil',
+    completed: 'Selesai',
+    done: 'Selesai',
+    approved: 'Disetujui',
+    executed: 'Selesai',
+    failed: 'Gagal',
+    error: 'Gagal',
+    rejected: 'Ditolak',
+};
+
+export const APPROVAL_LEVEL_LABELS: Record<string, string> = {
+    '1': 'Tingkat 1',
+    '2': 'Tingkat 2',
+    '3': 'Tingkat 3',
+};
+
+export function formatActivityLogStatus(status: string | null | undefined): string {
+    if (!status) return 'Menunggu';
+    const key = status.trim().toLowerCase();
+    return ACTIVITY_LOG_STATUS_LABELS[key] ?? status;
+}
+
+export function formatApprovalLevel(level: number | string | null | undefined): string | null {
+    if (level === null || level === undefined || level === '') return null;
+    const key = String(level).trim();
+    return APPROVAL_LEVEL_LABELS[key] ?? `Tingkat ${key}`;
+}

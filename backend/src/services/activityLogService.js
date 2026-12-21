@@ -98,3 +98,26 @@ export async function getUserActivityLogs(
 
     return data ?? [];
 }
+
+/**
+* Menulis satu baris log aktivitas secara aman (tidak melempar error ke alur utama).
+*/
+export async function recordActivityLog(payload, dbClient = supabaseAdmin) {
+    try {
+        const { data, error } = await dbClient
+            .from('agent_activity_logs')
+            .insert(payload)
+            .select('*')
+            .single();
+
+        if (error) {
+            console.error('[ActivityLog] Gagal membuat log:', error.message);
+            return null;
+        }
+
+        return data;
+    } catch (err) {
+        console.error('[ActivityLog] Gagal membuat log:', err?.message ?? err);
+        return null;
+    }
+}
