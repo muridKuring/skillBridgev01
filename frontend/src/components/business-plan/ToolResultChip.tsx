@@ -1,26 +1,34 @@
+import { TOOL_CHIP_STATUS_LABELS } from '../../constants/labels';
+import type { ToolChipStatus } from '../../types/businessPlan';
 import { cn } from '../../utils/cn';
 
 interface ToolResultChipProps {
   tool: string;
-  status: 'running' | 'success';
+  status: ToolChipStatus;
 }
 
-/** Menunjukkan tool agen yang menghasilkan angka di halaman ini. */
+const DOT_CLASS: Record<ToolChipStatus, string> = {
+  idle: 'bg-slate-300',
+  running: 'animate-pulse bg-[#0A84FF]',
+  success: 'bg-green-400',
+  error: 'bg-[#FF2D20]',
+};
+
+/** Menunjukkan status eksekusi nyata dari tool kalkulasi harga di server. */
 export default function ToolResultChip({ tool, status }: ToolResultChipProps) {
-  const running = status === 'running';
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-2 rounded-full border-2 border-slate-900 bg-white px-3 py-1 font-mono text-[11px] font-bold text-slate-950"
+      className={cn(
+        'inline-flex items-center gap-2 rounded-full border-2 border-slate-900 px-3 py-1 font-mono text-[11px] font-bold text-slate-950',
+        status === 'error' ? 'bg-red-50' : 'bg-white',
+      )}
     >
       <span
         aria-hidden="true"
-        className={cn(
-          'h-2 w-2 rounded-full border border-slate-900',
-          running ? 'animate-pulse bg-[#0A84FF]' : 'bg-green-400',
-        )}
+        className={cn('h-2 w-2 rounded-full border border-slate-900', DOT_CLASS[status])}
       />
-      {tool} · {running ? 'Menghitung…' : 'Sukses'}
+      {tool} · {TOOL_CHIP_STATUS_LABELS[status]}
     </span>
   );
 }

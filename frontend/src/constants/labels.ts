@@ -133,6 +133,31 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
         'Halaman portofolio tidak ditemukan atau belum dipublikasikan.',
     DEMO_CONFIG_MISSING:
         'Konfigurasi akun demo belum diisi pada file environment (.env).',
+    BUSINESS_PLAN_NOT_FOUND:
+        'Rencana bisnis tidak ditemukan atau bukan milik akun Anda.',
+    ITEM_LOCKED:
+        'Rencana bisnis ini sudah dikunci. Buat versi revisi baru untuk melakukan perubahan.',
+    PLAN_LIST_ERROR: 'Gagal memuat daftar rencana bisnis.',
+    PLAN_FETCH_ERROR: 'Gagal mengambil detail rencana bisnis.',
+    PLAN_CHILDREN_FETCH_ERROR:
+        'Gagal mengambil daftar checklist atau paket layanan.',
+    PLAN_UPDATE_ERROR: 'Gagal menyimpan perubahan rencana bisnis.',
+    CHECKLIST_UPDATE_ERROR: 'Gagal memperbarui daftar checklist.',
+    PACKAGES_UPDATE_ERROR: 'Gagal memperbarui paket layanan.',
+    CHECKLIST_ITEM_NOT_FOUND:
+        'Item checklist tidak ditemukan pada rencana bisnis ini.',
+    CHECKLIST_ITEM_UPDATE_ERROR: 'Gagal memperbarui status checklist.',
+    PLAN_VERSIONS_FETCH_ERROR: 'Gagal memuat riwayat versi rencana bisnis.',
+    PLAN_VERSIONS_CHILDREN_ERROR:
+        'Gagal memuat detail pada riwayat versi rencana bisnis.',
+    PLAN_VERSION_CHECK_ERROR: 'Gagal memeriksa nomor versi rencana bisnis.',
+    PLAN_DEACTIVATE_VERSION_ERROR:
+        'Gagal memperbarui status versi aktif sebelumnya.',
+    PLAN_REVISION_CREATE_ERROR: 'Gagal membuat versi revisi baru.',
+    PLAN_REVISION_CHECKLIST_ERROR:
+        'Gagal menyalin checklist ke versi revisi baru.',
+    PLAN_REVISION_PACKAGES_ERROR:
+        'Gagal menyalin paket layanan ke versi revisi baru.',
 };
 
 export function formatLabel(
@@ -242,3 +267,21 @@ export function formatApprovalLevel(level: number | string | null | undefined): 
     const key = String(level).trim();
     return APPROVAL_LEVEL_LABELS[key] ?? `Tingkat ${key}`;
 }
+
+export const TOOL_CHIP_STATUS_LABELS = {
+    idle: 'Siap',
+    running: 'Menghitung...',
+    success: 'Sukses',
+    error: 'Gagal',
+} as const;
+
+export const PLAN_LOCK_REASON_MESSAGES: Record<string, string> = {
+    pending_approval:
+        'Rencana ini sedang menunggu keputusan di Pusat Persetujuan, sehingga isi dikunci sementara agar sesuai dengan pengajuan.',
+    approved:
+        'Rencana ini sudah disetujui dan menunggu finalisasi di Pusat Persetujuan. Buat versi revisi baru bila ingin mengubah isinya.',
+    finalized:
+        'Rencana ini sudah difinalisasi dan tidak dapat diubah langsung. Buat versi revisi baru untuk melakukan penyesuaian.',
+    published:
+        'Rencana ini sudah dipublikasikan dan dikunci. Buat versi revisi baru untuk menyiapkan pembaruan.',
+};
