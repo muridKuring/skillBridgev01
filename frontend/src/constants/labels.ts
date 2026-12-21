@@ -136,7 +136,7 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
     BUSINESS_PLAN_NOT_FOUND:
         'Rencana bisnis tidak ditemukan atau bukan milik akun Anda.',
     ITEM_LOCKED:
-        'Rencana bisnis ini sudah dikunci. Buat versi revisi baru untuk melakukan perubahan.',
+        'Item ini sudah dikunci dan tidak dapat diubah langsung. Buat versi revisi baru untuk melakukan perubahan.',
     PLAN_LIST_ERROR: 'Gagal memuat daftar rencana bisnis.',
     PLAN_FETCH_ERROR: 'Gagal mengambil detail rencana bisnis.',
     PLAN_CHILDREN_FETCH_ERROR:
@@ -158,6 +158,47 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
         'Gagal menyalin checklist ke versi revisi baru.',
     PLAN_REVISION_PACKAGES_ERROR:
         'Gagal menyalin paket layanan ke versi revisi baru.',
+    ASSET_LIST_ERROR: 'Gagal memuat daftar aset bisnis.',
+    ASSET_FETCH_ERROR: 'Gagal mengambil detail aset bisnis.',
+    BUSINESS_ASSET_NOT_FOUND:
+        'Aset bisnis tidak ditemukan atau bukan milik akun Anda.',
+    ASSET_UPDATE_ERROR: 'Gagal menyimpan perubahan aset bisnis.',
+    ASSET_VERSIONS_FETCH_ERROR: 'Gagal memuat riwayat versi aset bisnis.',
+    ASSET_VERSION_CHECK_ERROR: 'Gagal memeriksa nomor versi aset bisnis.',
+    ASSET_DEACTIVATE_VERSION_ERROR:
+        'Gagal memperbarui status versi aktif aset sebelumnya.',
+    ASSET_REVISION_CREATE_ERROR: 'Gagal membuat versi revisi aset baru.',
+    ASSET_EXPORT_LOOKUP_ERROR: 'Gagal memeriksa riwayat ekspor berkas aset.',
+    EXPORTED_FILE_NOT_FOUND:
+        'Berkas ekspor untuk aset ini belum tersedia. Ajukan dan setujui ekspor terlebih dahulu di Pusat Persetujuan.',
+    STORAGE_PATH_REQUIRED: 'Lokasi berkas di penyimpanan belum tersedia.',
+    SIGNED_URL_ERROR:
+        'Gagal membuat tautan unduhan sementara. Silakan coba lagi.',
+
+    INVALID_TARGET_ENTITY_TYPE: 'Jenis item yang diajukan tidak dikenali.',
+    INVALID_ACTION_TYPE: 'Jenis tindakan persetujuan tidak valid.',
+    INVALID_ACTION_TARGET: 'Tindakan ini tidak berlaku untuk jenis item tersebut.',
+    INVALID_ASSET_TYPE_FOR_ACTION:
+        'Tindakan ini tidak didukung oleh jenis aset yang dipilih.',
+    ALREADY_FINALIZED:
+        'Versi ini sudah final dan tidak perlu difinalisasi ulang.',
+    ALREADY_PENDING_APPROVAL:
+        'Sudah ada pengajuan yang masih menunggu tinjauan untuk aset dan tindakan ini.',
+    TARGET_STATUS_UPDATE_ERROR:
+        'Gagal memperbarui status item menuju Menunggu Persetujuan.',
+    APPROVAL_CREATE_ERROR: 'Gagal mengirim pengajuan persetujuan.',
+    APPROVAL_LIST_ERROR: 'Gagal memuat daftar pengajuan persetujuan.',
+    APPROVAL_FETCH_ERROR: 'Gagal mengambil detail pengajuan persetujuan.',
+    APPROVAL_NOT_FOUND:
+        'Pengajuan persetujuan tidak ditemukan atau bukan milik akun Anda.',
+    APPROVAL_ALREADY_DECIDED: 'Pengajuan persetujuan ini sudah diputuskan sebelumnya.',
+    CONTENT_HASH_MISMATCH:
+        'Isi draf berubah sejak diajukan. Ajukan ulang agar sesuai dengan isi terbaru.',
+    APPROVAL_DECIDE_ERROR: 'Gagal menyimpan keputusan persetujuan.',
+    TARGET_APPROVE_STATUS_ERROR:
+        'Gagal memperbarui status item setelah disetujui.',
+    TARGET_REJECT_STATUS_ERROR:
+        'Gagal memperbarui status item setelah ditolak.',
 };
 
 export function formatLabel(
@@ -284,4 +325,15 @@ export const PLAN_LOCK_REASON_MESSAGES: Record<string, string> = {
         'Rencana ini sudah difinalisasi dan tidak dapat diubah langsung. Buat versi revisi baru untuk melakukan penyesuaian.',
     published:
         'Rencana ini sudah dipublikasikan dan dikunci. Buat versi revisi baru untuk menyiapkan pembaruan.',
+};
+
+export const ASSET_LOCK_REASON_MESSAGES: Record<string, string> = {
+    pending_approval:
+        'Aset ini sedang menunggu keputusan di Pusat Persetujuan, sehingga isi dikunci sementara agar sesuai dengan pengajuan.',
+    approved:
+        'Aset ini sudah disetujui dan siap dieksekusi di Pusat Persetujuan. Buat versi revisi baru bila ingin mengubah isi atau mengajukan aksi lain.',
+    finalized:
+        'Aset ini sudah difinalisasi dan dikunci. Buat versi revisi baru untuk melakukan penyesuaian.',
+    published:
+        'Portofolio ini sudah dipublikasikan. Buat versi revisi baru bila ingin memperbarui isi atau mengajukan ekspor HTML baru.',
 };

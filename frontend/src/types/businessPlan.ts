@@ -218,9 +218,3 @@ export interface BusinessPlan {
   hoursPerWeek: number;
   clientsPerMonth: number;
 }
-
-/** @deprecated Kompatibilitas sementara untuk assetService.ts hingga Tahap 5. */
-export type LegacyPlanLoadResult =
-  | { status: 'ready'; plan: BusinessPlan; incomeTarget: number }
-  | { status: 'no-analysis' }
-  | { status: 'no-idea' };

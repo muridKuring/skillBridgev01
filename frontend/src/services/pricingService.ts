@@ -1,23 +1,19 @@
 import { api } from './api';
 import type {
-  BusinessPlan,
   BusinessPlanDTO,
   BusinessPlanRecord,
   ChecklistItemDTO,
   CreatePlanRevisionResponse,
-  LegacyPlanLoadResult,
   PlanLoadResult,
   PlanVersionDTO,
   PricingSimulationResult,
   ServicePackageDTO,
   SimulatePricingPayload,
-  TierId,
   UpdateChecklistItemPayload,
   UpdateChecklistItemResponse,
   UpdatePlanPayload,
 } from '../types/businessPlan';
 import {
-  pickDefaultPackageId,
   sortChecklistItems,
   sortServicePackages,
 } from '../utils/calculatePricing';
@@ -120,33 +116,6 @@ function resolvePlanTitle(
   const trimmedDesc = fallbackDescription.trim();
   if (trimmedDesc.length <= 72) return trimmedDesc || 'Rencana Bisnis Aktif';
   return `${trimmedDesc.slice(0, 69).trimEnd()}…`;
-}
-
-function inferLegacyTierId(tierName: string, index: number): TierId {
-  const normalized = tierName.trim().toLowerCase();
-  if (
-    normalized.includes('hemat') ||
-    normalized.includes('starter') ||
-    normalized.includes('basic')
-  ) {
-    return 'hemat';
-  }
-  if (
-    normalized.includes('premium') ||
-    normalized.includes('pro') ||
-    normalized.includes('lengkap')
-  ) {
-    return 'premium';
-  }
-  if (
-    normalized.includes('standar') ||
-    normalized.includes('standard') ||
-    normalized.includes('reguler')
-  ) {
-    return 'standar';
-  }
-  const fallbackOrder: readonly TierId[] = ['hemat', 'standar', 'premium'];
-  return fallbackOrder[index] ?? 'standar';
 }
 
 export const pricingService = {
@@ -276,57 +245,6 @@ export const pricingService = {
     return {
       previous_version_id: data.previous_version_id,
       new_version: normalizePlan(data.new_version),
-    };
-  },
-
-  /**
-   * @deprecated Jembatan sementara khusus src/services/assetService.ts hingga Tahap 5.
-   * Tetap membaca data real dari loadContext() tanpa menghidupkan kembali mock localStorage.
-   */
-  async load(userId: string, isDemo: boolean): Promise<LegacyPlanLoadResult> {
-    // Parameter dipertahankan agar cocok dengan signature pemanggil lama di Tahap 5
-    void userId;
-    void isDemo;
-
-    const ctx = await pricingService.loadContext();
-    if (ctx.status === 'no-analysis') return { status: 'no-analysis' };
-    if (ctx.status !== 'ready') return { status: 'no-idea' };
-
-    const { plan } = ctx;
-    const defaultPkgId = pickDefaultPackageId(plan.service_packages);
-    const defaultIdx = Math.max(
-      0,
-      plan.service_packages.findIndex((pkg) => pkg.id === defaultPkgId),
-    );
-    const defaultPkg = plan.service_packages[defaultIdx] ?? null;
-
-    const legacyPlan: BusinessPlan = {
-      title: ctx.opportunityTitle,
-      version: plan.version_number,
-      target: plan.target_client,
-      scope: plan.scope_of_work,
-      tiers: plan.service_packages.map((pkg, idx) => ({
-        id: inferLegacyTierId(pkg.tier_name, idx),
-        name: pkg.tier_name,
-        price: pkg.price_amount,
-        desc: pkg.deliverables.join(' · '),
-      })),
-      selectedTier: defaultPkg
-        ? inferLegacyTierId(defaultPkg.tier_name, defaultIdx)
-        : 'standar',
-      checklist: plan.checklist_items.map((item) => ({
-        id: item.id,
-        label: item.title,
-        done: item.is_completed,
-      })),
-      hoursPerWeek: ctx.weeklyAvailableHours,
-      clientsPerMonth: defaultPkg?.simulated_clients_per_month || 1,
-    };
-
-    return {
-      status: 'ready',
-      plan: legacyPlan,
-      incomeTarget: ctx.incomeTarget,
     };
   },
 };
