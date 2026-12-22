@@ -25,6 +25,12 @@ function PageSkeleton() {
   );
 }
 
+const WORKFLOW_BUSY_LABEL = {
+  skill_opportunity: 'Analisis Skill & Riset Peluang',
+  business_plan: 'Penyusunan Rencana Bisnis',
+  asset_generation: 'Pembuatan Draf Aset Bisnis',
+} as const;
+
 export default function AiWorkspacePage() {
   const { user } = useAuth();
   const ai = useAgentExecution();
@@ -42,7 +48,6 @@ export default function AiWorkspacePage() {
     <DashboardLayout
       title="Ruang Kerja AI"
       subtitle="Agen AI-mu, rekan produktivitasmu."
-      pendingApprovals={ai.pendingApprovalsCount}
     >
       {!context ? (
         ai.contextError ? (
@@ -65,6 +70,20 @@ export default function AiWorkspacePage() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
             <AgentHeader working={ai.working} onReset={() => setResetOpen(true)} />
+            {ai.activeWorkflow && (
+              <div
+                role="status"
+                className="rounded-xl border-2 border-slate-900 bg-[#FFF7CC] px-4 py-3 text-xs font-semibold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
+              >
+                <p className="font-extrabold">
+                  {WORKFLOW_BUSY_LABEL[ai.activeWorkflow]} sedang berjalan…
+                </p>
+                <p className="mt-0.5 text-slate-800">
+                  Proses AI dapat memakan waktu beberapa menit. Jangan menutup tab,
+                  memuat ulang halaman, atau berpindah menu sebelum selesai.
+                </p>
+              </div>
+            )}
             <ChatPanel
               messages={session.messages}
               typing={session.typing}

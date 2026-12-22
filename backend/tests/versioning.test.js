@@ -1,7 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlanService } from '../src/services/planService.js';
-import { createAssetService } from '../src/services/assetService.js';
+import { 
+    bumpTrailingVersionInTitle,
+    createAssetService,
+} from '../src/services/assetService.js';
+import {
+    buildBusinessAssetHashPayload,
+    computeCanonicalHash,
+} from '../src/services/agentToolAdapter.js'
 
 describe('Versioning & Clone-on-Revision Service (Tahap 4.2)', () => {
     const userId = 'user-demo-123';
@@ -246,5 +253,89 @@ describe('Versioning & Clone-on-Revision Service (Tahap 4.2)', () => {
             { is_current_version: false },
             { status: 'revision_requested', is_current_version: false },
         ]);
+    });
+
+    it('createAssetRevision memperbarui tag (vN) di akhir judul (termasuk koreksi judul lama) dan menyelaraskan content_hash', async () => {
+        const assetV3StaleTitle = {
+            id: assetV1Id,
+            business_plan_id: planV1Id,
+            user_id: userId,
+            asset_type: 'proposal_pdf',
+            title: 'Proposal Website UMKM (v1)',
+            version_number: 3,
+            is_current_version: true,
+            status: 'approved',
+            content_body: 'Isi proposal versi 3',
+            file_url: null,
+            content_hash: 'c'.repeat(64),
+        };
+
+        let insertedAsset = null;
+        const mockDb = {
+            from() {
+                let mode = 'select';
+                const builder = {
+                    select() { return builder; },
+                    eq() { return builder; },
+                    order() { return builder; },
+                    update() { mode = 'update'; return builder; },
+                    insert(payload) {
+                        mode = 'insert';
+                        insertedAsset = payload;
+                        return builder;
+                    },
+                    maybeSingle() {
+                        return Promise.resolve({ data: assetV3StaleTitle, error: null });
+                    },
+                    single() {
+                        return Promise.resolve({
+                            data: { id: assetV2Id, ...insertedAsset },
+                            error: null,
+                        });
+                    },
+                    then(resolve) {
+                        if (mode === 'select') {
+                            resolve({ data: [{ id: assetV1Id, version_number: 3 }], error: null });
+                        } else {
+                            resolve({ data: null, error: null });
+                        }
+                    },
+                };
+                return builder;
+            },
+        };
+
+        const service = createAssetService({ db: mockDb });
+        const result = await service.createAssetRevision(userId, assetV1Id);
+
+        const expectedTitle = 'Proposal Website UMKM (v4)';
+        const expectedHash = computeCanonicalHash(
+            buildBusinessAssetHashPayload({
+                business_plan_id: planV1Id,
+                asset_type: 'proposal_pdf',
+                title: expectedTitle,
+                content_body: assetV3StaleTitle.content_body,
+            })
+        );
+
+        assert.equal(result.new_version.version_number, 4);
+        assert.equal(result.new_version.title, expectedTitle);
+        assert.equal(result.new_version.content_hash, expectedHash);
+    });
+
+    it('bumpTrailingVersionInTitle tidak mengubah tag versi di tengah kalimat dan tetap rapi untuk kasus tepi', () => {
+        assert.equal(
+            bumpTrailingVersionInTitle('Panduan API (v2) untuk UMKM', 3),
+            'Panduan API (v2) untuk UMKM'
+        );
+        assert.equal(
+            bumpTrailingVersionInTitle('Panduan API (v2) (v1)', 3),
+            'Panduan API (v2) (v3)'
+        );
+        assert.equal(bumpTrailingVersionInTitle('(v1)', 2), '(v2)');
+        assert.equal(
+            bumpTrailingVersionInTitle('Portofolio Web UMKM', 2),
+            'Portofolio Web UMKM'
+        );
     });
 });

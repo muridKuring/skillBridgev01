@@ -204,6 +204,9 @@ describe('PDF Service & Tier 2 Asset Export Execution (Tahap 5.2)', () => {
                             error: null,
                         });
                     },
+                    maybeSingle() {
+                        return builder.single();
+                    },
                 };
                 return builder;
             },

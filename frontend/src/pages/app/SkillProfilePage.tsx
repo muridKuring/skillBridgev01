@@ -8,7 +8,6 @@ import EmptyState from '../../components/ui/EmptyState';
 import { CARD } from '../../components/ui/Styles';
 import Toast from '../../components/ui/Toast';
 import WhyReasoningModal from '../../components/ui/WhyReasoningModal';
-import { PENDING_APPROVALS } from '../../data/dashboardData';
 import { useSkillProfile } from '../../hooks/useSkillProfile';
 import type { ActionResult } from '../../types/skill';
 
@@ -76,7 +75,6 @@ export default function SkillProfilePage() {
     <DashboardLayout
       title="Profil Skill"
       subtitle="Identitas keahlian yang dibaca AI Agent"
-      pendingApprovals={PENDING_APPROVALS}
     >
       {sp.loading ? (
         <PageSkeleton />

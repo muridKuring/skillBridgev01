@@ -180,7 +180,7 @@ export default function RegisterPage() {
                 </option>
                 <option value="Pelajar SMA/SMK">Pelajar SMA/SMK</option>
                 <option value="Mahasiswa">Mahasiswa</option>
-                <option value="Fresh Graduate">Fresh Graduate</option>
+                <option value="Fresh Graduate">Lulusan Baru</option>
               </select>
               <svg
                 className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"

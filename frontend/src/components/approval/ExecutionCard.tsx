@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
     EXECUTION_STATUS_LABELS,
     formatLabel,
 } from '../../constants/labels';
 import { useAuth } from '../../context/useAuth';
 import { getApprovalHeading } from '../../services/approvalService';
+import {
+    STALE_PENDING_THRESHOLD_MS,
+    isStalePendingAction,
+} from '../../services/executionService';
 import type {
     ApprovalItem,
     EmailQuota,
@@ -18,6 +22,7 @@ import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
 import Input from '../ui/Input';
+import Modal from '../ui/Modal';
 import EmailPitchPreview from './EmailPitchPreview';
 
 interface ExecutionCardProps {
@@ -50,6 +55,8 @@ export default function ExecutionCard({
     const [subjectOverride, setSubjectOverride] = useState(initialSubject);
     const [subjectError, setSubjectError] = useState('');
     const [previewOpen, setPreviewOpen] = useState(false);
+    const [confirmRetryOpen, setConfirmRetryOpen] = useState(false);
+    const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
     const isTier3 = request.approval_level === 3;
     const isExport = request.action_type === 'export_asset_file';
@@ -58,13 +65,29 @@ export default function ExecutionCard({
 
     const execStatus = execution?.execution_status ?? null;
     const isFailed = execStatus === 'failed';
-    const isInProgress = execStatus === 'pending';
+    const isStalePending = isStalePendingAction(execution, nowMs);
+    const isInProgress = execStatus === 'pending' && !isStalePending;
+    const canRetry = isFailed || isStalePending;
     const quotaFull = isEmail && quota.sent >= quota.limit;
+
+    useEffect(() => {
+        if (execStatus !== 'pending') return;
+        const rawTs =
+            execution?.updated_at?.trim() || execution?.created_at?.trim() || '';
+        if (!rawTs) return;
+        const startedMs = Date.parse(rawTs);
+        if (!Number.isFinite(startedMs)) return;
+
+        const remainingMs = startedMs + STALE_PENDING_THRESHOLD_MS - Date.now();
+        const delayMs = remainingMs <= 0 ? 0 : remainingMs + 250;
+        const timer = window.setTimeout(() => setNowMs(Date.now()), delayMs);
+        return () => window.clearTimeout(timer);
+    }, [execStatus, execution?.updated_at, execution?.created_at]);
 
     const executeDisabled =
         locked || busy || isStale || isInProgress || quotaFull;
 
-    const actionButtonLabel = isFailed
+    const actionButtonLabel = canRetry
         ? 'Coba Lagi Eksekusi'
         : isExport
             ? 'Ekspor Berkas Sekarang'
@@ -84,26 +107,50 @@ export default function ExecutionCard({
         }
         : null;
 
+    const resolveEmailOverrides = (): {
+        valid: boolean;
+        overrides?: SendPitchOverrides;
+    } => {
+        const trimmed = subjectOverride.trim();
+        if (trimmed.length > 0 && (trimmed.length < 3 || trimmed.length > 200)) {
+            setSubjectError('Subjek email harus antara 3 hingga 200 karakter.');
+            return { valid: false };
+        }
+        setSubjectError('');
+        const hasOverride =
+            trimmed.length > 0 && trimmed !== initialSubject.trim();
+        return {
+            valid: true,
+            overrides: hasOverride ? { email_subject: trimmed } : undefined,
+        };
+    };
+
     const handleRunClick = () => {
         if (isEmail) {
-            const trimmed = subjectOverride.trim();
-            if (trimmed.length > 0 && (trimmed.length < 3 || trimmed.length > 200)) {
-                setSubjectError('Subjek email harus antara 3 hingga 200 karakter.');
+            const result = resolveEmailOverrides();
+            if (!result.valid) return;
+            if (canRetry) {
+                setConfirmRetryOpen(true);
                 return;
             }
-            setSubjectError('');
-            const hasOverride =
-                trimmed.length > 0 && trimmed !== initialSubject.trim();
-            onExecute(hasOverride ? { email_subject: trimmed } : undefined);
+            onExecute(result.overrides);
             return;
         }
         onExecute();
     };
 
+    const handleConfirmRetry = () => {
+        if (executeDisabled) return;
+        const result = resolveEmailOverrides();
+        setConfirmRetryOpen(false);
+        if (!result.valid) return;
+        onExecute(result.overrides);
+    };
+
     return (
         <Card
             title={`Tingkat ${request.approval_level} · ${getApprovalHeading(request)}`}
-            tone={isFailed || isTier3 ? 'red' : 'yellow'}
+            tone={canRetry || isTier3 ? 'red' : 'yellow'}
             index={index}
             className="h-full"
         >
@@ -115,6 +162,8 @@ export default function ExecutionCard({
                     <Badge tone="red">
                         {formatLabel(EXECUTION_STATUS_LABELS, 'failed')} · Bisa Coba Lagi
                     </Badge>
+                ) : isStalePending ? (
+                    <Badge tone="red">Tertahan (&gt;3 mnt) · Bisa Coba Lagi</Badge>
                 ) : isInProgress ? (
                     <Badge tone="yellow">
                         {formatLabel(EXECUTION_STATUS_LABELS, 'pending')}
@@ -152,6 +201,23 @@ export default function ExecutionCard({
                 >
                     <p className="font-extrabold">Percobaan sebelumnya gagal:</p>
                     <p className="mt-0.5 break-words">{execution.error_message}</p>
+                </div>
+            )}
+
+            {isStalePending && (
+                <div
+                    role="alert"
+                    className="mb-3 space-y-1 rounded-lg border-2 border-slate-900 bg-[#FFF7CC] p-3 text-xs text-slate-950"
+                >
+                    <p className="font-extrabold">
+                        Eksekusi terlihat tertahan lebih dari 3 menit
+                    </p>
+                    <p>
+                        Proses sebelumnya kemungkinan terputus di server. Kamu bisa
+                        mencoba ulang sekarang.
+                        {isEmail &&
+                            ' Periksa kotak masuk terlebih dahulu agar email tidak terkirim dua kali.'}
+                    </p>
                 </div>
             )}
 
@@ -258,6 +324,56 @@ export default function ExecutionCard({
                     snapshotNotice={`Snapshot disetujui · v${snapshot.version_number} · Klik "${actionButtonLabel}" untuk menjalankan.`}
                     onClose={() => setPreviewOpen(false)}
                 />
+            )}
+
+            {isEmail && isAsset && (
+                <Modal
+                    open={confirmRetryOpen}
+                    tone="red"
+                    title="Konfirmasi Coba Kirim Ulang Email"
+                    onClose={() => setConfirmRetryOpen(false)}
+                    footer={
+                        <>
+                            <Button onClick={() => setConfirmRetryOpen(false)}>
+                                Batal
+                            </Button>
+                            <Button
+                                variant="danger"
+                                loading={busy}
+                                disabled={executeDisabled}
+                                onClick={handleConfirmRetry}
+                            >
+                                Ya, Coba Kirim Ulang
+                            </Button>
+                        </>
+                    }
+                >
+                    <div className="space-y-3">
+                        <p>
+                            {isStalePending
+                                ? 'Percobaan pengiriman sebelumnya tertahan lebih dari 3 menit di server.'
+                                : 'Percobaan pengiriman sebelumnya tercatat gagal.'}{' '}
+                            Pastikan email belum masuk ke kotak masuk sebelum mencoba
+                            lagi agar tidak terkirim dua kali.
+                        </p>
+                        <div className="space-y-1 rounded-lg border-2 border-slate-900 bg-[#FAF6EE] p-3 text-xs">
+                            <p>
+                                <strong>Penerima:</strong>{' '}
+                                {isDemoMode
+                                    ? 'Dialihkan ke email uji (Mode Demo)'
+                                    : (emailMeta?.recipient_email ?? '-')}
+                            </p>
+                            <p>
+                                <strong>Subjek:</strong>{' '}
+                                {subjectOverride.trim() || initialSubject || '-'}
+                            </p>
+                            <p>
+                                <strong>Kuota email hari ini (UTC):</strong>{' '}
+                                {quota.sent}/{quota.limit}
+                            </p>
+                        </div>
+                    </div>
+                </Modal>
             )}
         </Card>
     );

@@ -9,6 +9,21 @@ import { createStorageService } from './storageService.js';
 
 const LOCKED_STATUSES = new Set(['finalized', 'published']);
 const EXPORTABLE_ASSET_TYPES = new Set(['proposal_pdf', 'portfolio_html']);
+const TRAILING_VERSION_TAG_RE = /\s*\(v\d+\)\s*$/i;
+
+/**
+ * Memperbarui tag versi (vN) hanya jika berada di akhir judul.
+ * Tidak mengubah angka versi di tengah kalimat maupun judul tanpa tag (vN).
+ */
+export function bumpTrailingVersionInTitle(title, nextVersionNumber) {
+    if (typeof title !== 'string') return title;
+    const trimmed = title.trim();
+    if (!TRAILING_VERSION_TAG_RE.test(trimmed)) {
+        return title;
+    }
+    const base = trimmed.replace(TRAILING_VERSION_TAG_RE, '').trimEnd();
+    return base ? `${base} (v${nextVersionNumber})` : `(v${nextVersionNumber})`;
+}
 
 function normalizeSafePrivatePath(candidate, userId) {
     if (typeof candidate !== 'string') return null;
@@ -241,12 +256,17 @@ export function createAssetService({
                 .eq('user_id', userId);
         }
 
-        // 3. Hitung ulang SHA-256 content_hash kanonikal untuk versi baru
+        // 3. Perbarui tag versi (vN) di akhir judul (bila ada) & hitung ulang SHA-256 content_hash
+        const nextTitle = bumpTrailingVersionInTitle(
+            sourceAsset.title,
+            nextVersionNumber
+        );
+
         const nextHash = computeCanonicalHash(
             buildBusinessAssetHashPayload({
                 business_plan_id: sourceAsset.business_plan_id,
                 asset_type: sourceAsset.asset_type,
-                title: sourceAsset.title,
+                title: nextTitle,
                 content_body: sourceAsset.content_body,
             })
         );
@@ -258,7 +278,7 @@ export function createAssetService({
                 business_plan_id: sourceAsset.business_plan_id,
                 user_id: userId,
                 asset_type: sourceAsset.asset_type,
-                title: sourceAsset.title,
+                title: nextTitle,
                 version_number: nextVersionNumber,
                 is_current_version: true,
                 status: 'draft',

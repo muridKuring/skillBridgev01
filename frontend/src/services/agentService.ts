@@ -124,7 +124,7 @@ export function normalizeStepStatus(rawStatus: string | null | undefined): StepS
   if (/(completed|success|succeeded|done|approved|executed)/.test(s)) return 'completed';
   if (/(failed|error|rejected)/.test(s)) return 'failed';
   if (/(waiting_approval|pending_approval|waiting|revision_requested)/.test(s)) return 'waiting';
-  if (/(running|in_progress|retrying|started|processing)/.test(s)) return 'running';
+  if (/(running|in_progress|retry|retrying|started|processing)/.test(s)) return 'running';
   return 'pending';
 }
 

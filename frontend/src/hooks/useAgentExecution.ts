@@ -17,6 +17,7 @@ import type {
   WorkflowKind,
 } from '../types/agent';
 import type { SkillAnalysis, SkillProfile } from '../types/skill';
+import { useBeforeUnloadGuard } from './useBeforeUnloadGuard';
 
 let messageCounter = 0;
 const nextMessageId = () => `msg-${Date.now()}-${messageCounter++}`;
@@ -467,6 +468,10 @@ export function useAgentExecution() {
         : doneSteps === steps.length
           ? 'Semua langkah selesai'
           : 'Menunggu instruksi';
+
+  // Lindungi proses AI yang sedang berjalan dari refresh atau tutup tab tak sengaja.
+  // Catatan: tidak menahan klik <Link> internal React Router.
+  useBeforeUnloadGuard(activeWorkflow !== null);
 
   return {
     session,

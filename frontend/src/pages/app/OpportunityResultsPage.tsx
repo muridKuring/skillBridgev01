@@ -9,7 +9,6 @@ import { Icon } from '../../components/ui/Icons';
 import { CARD } from '../../components/ui/Styles';
 import Toast from '../../components/ui/Toast';
 import WhyReasoningModal from '../../components/ui/WhyReasoningModal';
-import { PENDING_APPROVALS } from '../../data/dashboardData';
 import { useOpportunities } from '../../hooks/useOpportunities';
 import type { ActionResult } from '../../types/skill';
 
@@ -60,7 +59,6 @@ export default function OpportunityResultsPage() {
     <DashboardLayout
       title="Peluang & Riset Pasar"
       subtitle="Pilih satu ide peluang layanan hasil riset AI Agent untuk dilanjutkan ke Rencana Bisnis."
-      pendingApprovals={PENDING_APPROVALS}
     >
       {op.loading ? (
         <Skeleton />

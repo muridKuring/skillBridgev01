@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { getSafeRedirectTarget } from '../../utils/authRedirect';
 import AuthLayout from '../../components/layout/AuthLayout';
 import { useAuth } from '../../context/useAuth';
 import { getSupabaseAuthErrorMessage } from '../../constants/labels';
@@ -10,7 +11,9 @@ const LABEL = 'block text-xs font-bold text-slate-900 mb-1.5';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login, loginAsDemo } = useAuth();
+  const redirectTo = getSafeRedirectTarget(location.state);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -27,7 +30,7 @@ export default function LoginPage() {
     setLoadingMode('form');
     try {
       await login(email.trim(), password);
-      navigate('/dashboard', { replace: true });
+      navigate(redirectTo, { replace: true });
     } catch (err: unknown) {
       setErrorMsg(getSupabaseAuthErrorMessage(err));
     } finally {
@@ -42,7 +45,7 @@ export default function LoginPage() {
     setLoadingMode('demo');
     try {
       await loginAsDemo();
-      navigate('/dashboard', { replace: true });
+      navigate(redirectTo, { replace: true });
     } catch (err: unknown) {
       setErrorMsg(getSupabaseAuthErrorMessage(err));
     } finally {

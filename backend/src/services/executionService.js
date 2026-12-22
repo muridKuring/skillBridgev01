@@ -4,7 +4,10 @@ import { createPdfService } from './pdfService.js';
 import { createStorageService } from './storageService.js';
 import { createPlanService } from './planService.js';
 import { createEmailService } from './emailService.js';
-import { createApprovalGuard } from './approvalGuard.js';
+import { 
+    createApprovalGuard, 
+    getActionTimestampInfo,
+} from './approvalGuard.js';
 import { recordActivityLog } from './activityLogService.js';
 
 export function createExecutionService({
@@ -50,7 +53,7 @@ export function createExecutionService({
 
     /**
     * Helper internal: membuat baris external_actions berstatus 'pending'
-    * atau mereset baris 'failed' sebelumnya agar aman untuk retry.
+    * atau mengambil alih baris 'failed' / stale-'pending' secara bersyarat (anti race condition).
     */
     async function beginExternalActionLog({
         userId,
@@ -66,7 +69,7 @@ export function createExecutionService({
                 : null;
 
         if (previousFailedAction) {
-            const { data, error } = await db
+            let query = db
                 .from('external_actions')
                 .update({
                     business_asset_id: businessAssetId,
@@ -77,11 +80,36 @@ export function createExecutionService({
                     exported_file_url: null,
                     error_message: null,
                     executed_at: null,
+                    updated_at: new Date().toISOString(),
                 })
                 .eq('id', previousFailedAction.id)
-                .eq('user_id', userId)
-                .select('*')
-                .single();
+                .eq('user_id', userId);
+
+            if (previousFailedAction.execution_status === 'pending') {
+                const tsInfo = getActionTimestampInfo(previousFailedAction);
+                if (!tsInfo.field || !Number.isFinite(tsInfo.ms)) {
+                    throw new AppError(
+                        'Eksekusi untuk permintaan persetujuan ini sedang berlangsung',
+                        {
+                            statusCode: 409,
+                            code: 'ACTION_IN_PROGRESS',
+                        }
+                    );
+                }
+
+                query = query.eq('execution_status', 'pending');
+                if (tsInfo.field === 'updated_at') {
+                    query = query.eq('updated_at', tsInfo.value);
+                } else {
+                    query = query
+                        .is('updated_at', null)
+                        .eq('created_at', tsInfo.value);
+                }
+            } else {
+                query = query.eq('execution_status', 'failed');
+            }
+
+            const { data, error } = await query.select('*').maybeSingle();
 
             if (error) {
                 throw new AppError('Gagal memperbarui log percobaan ulang aksi eksternal', {
@@ -90,6 +118,17 @@ export function createExecutionService({
                     details: error.message,
                 });
             }
+
+            if (!data) {
+                throw new AppError(
+                    'Eksekusi untuk permintaan persetujuan ini sedang berlangsung atau statusnya sudah berubah',
+                    {
+                        statusCode: 409,
+                        code: 'ACTION_IN_PROGRESS',
+                    }
+                );
+            }
+
             return data;
         }
 
@@ -108,6 +147,16 @@ export function createExecutionService({
             .single();
 
         if (error) {
+            if (error.code === '23505') {
+                throw new AppError(
+                    'Eksekusi untuk permintaan persetujuan ini sedang berlangsung atau sudah tercatat',
+                    {
+                        statusCode: 409,
+                        code: 'ACTION_IN_PROGRESS',
+                        details: error.message,
+                    }
+                );
+            }
             throw new AppError('Gagal mencatat inisialisasi aksi eksternal', {
                 statusCode: 500,
                 code: 'EXTERNAL_ACTION_INSERT_ERROR',

@@ -4,7 +4,7 @@ import {
   formatLabel,
 } from '../constants/labels';
 import { APPROVALS_CHANGED_EVENT } from '../data/approvalsData';
-import { api } from '../services/api';
+import { useBeforeUnloadGuard } from '../hooks/useBeforeUnloadGuard';
 import {
   approvalService,
   getApprovalTargetLabel,
@@ -36,21 +36,11 @@ const EMPTY_ITEMS: ApprovalItem[] = [];
 const EMPTY_NOTIFICATIONS: ApprovalNotificationItem[] = [];
 const EMPTY_QUOTA: EmailQuota = { sent: 0, limit: DEFAULT_DAILY_EMAIL_LIMIT };
 
-function extractDailyEmailLimit(payload: unknown): number | null {
-  if (!payload || typeof payload !== 'object') return null;
-
-  const direct =
-    'daily_email_limit' in payload
-      ? (payload as { daily_email_limit?: unknown }).daily_email_limit
-      : 'user' in payload &&
-          payload.user &&
-          typeof payload.user === 'object' &&
-          'daily_email_limit' in payload.user
-        ? (payload.user as { daily_email_limit?: unknown }).daily_email_limit
-        : undefined;
-
-  const parsed = Number(direct);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+function resolveDailyEmailLimit(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0
+    ? parsed
+    : DEFAULT_DAILY_EMAIL_LIMIT;
 }
 
 function getDecisionSuccessMessage(
@@ -82,57 +72,46 @@ function getErrorMessage(error: unknown, fallback: string): string {
 export function ApprovalProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const userId = user?.id;
+  const dailyLimit = resolveDailyEmailLimit(user?.dailyEmailLimit);
 
   const [snapshot, setSnapshot] = useState<{ uid: string; data: ApprovalData } | null>(
     null,
   );
-  const [error, setError] = useState(false);
+  const [errorUid, setErrorUid] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState<ApprovalBusyState>(null);
 
   const loadedForRef = useRef<string | null>(null);
-  const emailLimitRef = useRef<{ uid: string; limit: number } | null>(null);
 
   const data = userId && snapshot?.uid === userId ? snapshot.data : null;
+  const error = Boolean(userId && errorUid === userId);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      loadedForRef.current = null;
+      return;
+    }
     let alive = true;
 
-    const load = async () => {
-      let dailyLimit =
-        emailLimitRef.current?.uid === userId
-          ? emailLimitRef.current.limit
-          : null;
-
-      if (dailyLimit === null) {
-        try {
-          const me = await api.get<unknown>('/auth/me');
-          dailyLimit = extractDailyEmailLimit(me) ?? DEFAULT_DAILY_EMAIL_LIMIT;
-        } catch {
-          dailyLimit = DEFAULT_DAILY_EMAIL_LIMIT;
+    approvalService
+      .loadApprovalCenter(dailyLimit)
+      .then((nextData) => {
+        if (!alive) return;
+        loadedForRef.current = userId;
+        setSnapshot({ uid: userId, data: nextData });
+        setErrorUid(null);
+      })
+      .catch(() => {
+        // Pertahankan data lama bila gagal saat silent reload
+        if (alive && loadedForRef.current !== userId) {
+          setErrorUid(userId);
         }
-        emailLimitRef.current = { uid: userId, limit: dailyLimit };
-      }
-
-      const nextData = await approvalService.loadApprovalCenter(dailyLimit);
-      if (!alive) return;
-      loadedForRef.current = userId;
-      setSnapshot({ uid: userId, data: nextData });
-      setError(false);
-    };
-
-    void load().catch(() => {
-      // Pertahankan data lama bila gagal saat silent reload
-      if (alive && loadedForRef.current !== userId) {
-        setError(true);
-      }
-    });
+      });
 
     return () => {
       alive = false;
     };
-  }, [userId, version]);
+  }, [userId, dailyLimit, version]);
 
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
@@ -158,9 +137,8 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
 
   const reload = useCallback(() => {
     loadedForRef.current = null;
-    emailLimitRef.current = null;
     setSnapshot(null);
-    setError(false);
+    setErrorUid(null);
     setVersion((v) => v + 1);
   }, []);
 
@@ -329,6 +307,10 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       }
     },
     [busy, userId],
+  );
+
+  useBeforeUnloadGuard(
+    busy?.kind === 'execute' || busy?.kind === 'revision_requested',
   );
 
   const pendingDecisionItems = data?.pendingDecisionItems ?? EMPTY_ITEMS;

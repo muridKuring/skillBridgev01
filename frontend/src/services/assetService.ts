@@ -1,10 +1,8 @@
 import { APPROVALS_CHANGED_EVENT } from '../data/approvalsData';
 import type {
-  Asset,
   AssetApprovalRequestDTO,
   AssetContextResult,
   AssetDownloadUrlDTO,
-  AssetKind,
   AssetVersionDTO,
   BusinessAssetDTO,
   BusinessAssetType,
@@ -101,40 +99,6 @@ function groupPendingAssetApprovals(
     }
   }
   return grouped;
-}
-
-/** @deprecated Dipakai oleh 3 komponen kartu lama hingga pembersihan Tahap 7. */
-export const ASSET_LABEL: Record<AssetKind, string> = {
-  portfolio: 'portofolio',
-  proposal: 'proposal',
-  pitch: 'pitch',
-};
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** @deprecated Dipakai oleh 3 komponen kartu lama hingga pembersihan Tahap 7. */
-export function validateAsset(a: Asset): Record<string, string> {
-  const e: Record<string, string> = {};
-  const need = (field: string, value: string, msg: string) => {
-    if (!value.trim()) e[field] = msg;
-  };
-  switch (a.kind) {
-    case 'portfolio':
-      need('name', a.name, 'Nama wajib diisi.');
-      need('tagline', a.tagline, 'Tagline wajib diisi.');
-      need('projects', a.projects, 'Isi minimal satu proyek.');
-      break;
-    case 'proposal':
-      need('title', a.title, 'Judul wajib diisi.');
-      need('summary', a.summary, 'Ringkasan wajib diisi.');
-      break;
-    case 'pitch':
-      if (!EMAIL_RE.test(a.to.trim())) e.to = 'Isi email penerima yang valid.';
-      need('subject', a.subject, 'Subjek wajib diisi.');
-      need('message', a.message, 'Pesan wajib diisi.');
-      break;
-  }
-  return e;
 }
 
 export const assetService = {

@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from 'react';
 import ActivityLog from '../../components/dashboard/ActivityLog';
 import HeroBanner from '../../components/dashboard/HeroBanner';
 import OpportunityList from '../../components/dashboard/OpportunityList';
@@ -5,43 +6,266 @@ import StatsGrid from '../../components/dashboard/StatsGrid';
 import WorkflowProgress from '../../components/dashboard/WorkflowProgress';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { useAuth } from '../../context/useAuth';
-import { ACTIVITIES, OPPORTUNITIES, STATS, WORKFLOW, type Workflow } from '../../data/dashboardData';
 import { usePendingApprovals } from '../../hooks/useApprovals';
 import { getGreeting } from '../../lib/Greeting';
+import { paths } from '../../routes/paths';
+import { agentService, getErrorMessage } from '../../services/agentService';
+import { dashboardService } from '../../services/dashboardService';
+import type { ActivityLogRecord } from '../../types/agent';
+import type {
+  DashboardOpportunity,
+  DashboardSummaryResponse,
+  Stat,
+} from '../../types/dashboard';
 
-function getWorkflow(userId: string, isDemo: boolean, pending: number): Workflow {
-  let hasAnalysis = isDemo;
-  let hasSelection = false;
-  let hasSavedPlan = false;
-  try {
-    hasAnalysis = hasAnalysis || localStorage.getItem(`sb_skill_analysis_${userId}`) !== null;
-    hasSelection = localStorage.getItem(`sb_opportunity_selected_${userId}`) !== null;
-    hasSavedPlan = localStorage.getItem(`sb_plan_${userId}`) !== null;
-  } catch {
-    return WORKFLOW;
-  }
-
-  if (!hasAnalysis) {
-    return { ...WORKFLOW, current: 1, note: 'Lengkapi dan analisis profil skill untuk memulai.', cta: { label: 'Lengkapi Profil Skill', to: '/skill-profile' } };
-  }
-  if (!hasSelection) {
-    return { ...WORKFLOW, current: 2, note: 'Pilih peluang layanan yang paling sesuai dengan skill-mu.', cta: { label: 'Pilih Peluang', to: '/opportunities' } };
-  }
-  if (!hasSavedPlan) {
-    return { ...WORKFLOW, current: 3, note: 'Susun paket layanan dan simpan rencana bisnis.', cta: { label: 'Susun Rencana', to: '/business-plan' } };
-  }
-  if (pending > 0) {
-    return { ...WORKFLOW, current: 5, note: `${pending} permintaan menunggu persetujuanmu.`, cta: { label: 'Tinjau Persetujuan', to: '/approval-center' } };
-  }
-  return { ...WORKFLOW, current: 4, note: 'Tinjau dan ajukan draf aset agar bisa diproses.', cta: { label: 'Tinjau Aset', to: '/asset-preview' } };
+interface SliceState<T> {
+  uid: string;
+  status: 'loading' | 'success' | 'error';
+  data: T | null;
+  error: string | null;
 }
+
+const initialSlice = <T,>(): SliceState<T> => ({
+  uid: '',
+  status: 'loading',
+  data: null,
+  error: null,
+});
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const userId = user?.id ?? '';
   const firstName = user?.fullName?.split(' ')[0] ?? 'Pengguna';
   const pending = usePendingApprovals();
-  const stats = STATS.map((s) => (s.to === '/approval-center' ? { ...s, value: pending } : s));
-  const workflow = getWorkflow(user?.id ?? 'guest', !!user?.isDemo, pending);
+
+  const [summaryState, setSummaryState] =
+    useState<SliceState<DashboardSummaryResponse>>(initialSlice);
+  const [logsState, setLogsState] =
+    useState<SliceState<ActivityLogRecord[]>>(initialSlice);
+  const [oppsState, setOppsState] =
+    useState<SliceState<DashboardOpportunity[]>>(initialSlice);
+  const [summaryAttempt, setSummaryAttempt] = useState(0);
+  const [logsAttempt, setLogsAttempt] = useState(0);
+  const [oppsAttempt, setOppsAttempt] = useState(0);
+
+  // Muat ketiga sumber secara paralel (Opsi D1); kegagalan satu endpoint tidak mematikan yang lain.
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+
+    const loadAll = async () => {
+      const [summaryRes, logsRes, projectsRes] = await Promise.allSettled([
+        dashboardService.fetchSummary(),
+        agentService.fetchActivityLogs({ limit: 5 }),
+        dashboardService.fetchSavedProjects({
+          includeAllVersions: false,
+          limit: 5,
+        }),
+      ]);
+
+      if (!alive) return;
+
+      if (summaryRes.status === 'fulfilled') {
+        setSummaryState({
+          uid: userId,
+          status: 'success',
+          data: summaryRes.value,
+          error: null,
+        });
+      } else {
+        setSummaryState({
+          uid: userId,
+          status: 'error',
+          data: null,
+          error: getErrorMessage(summaryRes.reason),
+        });
+      }
+
+      if (logsRes.status === 'fulfilled') {
+        setLogsState({
+          uid: userId,
+          status: 'success',
+          data: logsRes.value,
+          error: null,
+        });
+      } else {
+        setLogsState({
+          uid: userId,
+          status: 'error',
+          data: null,
+          error: getErrorMessage(logsRes.reason),
+        });
+      }
+
+      if (projectsRes.status === 'fulfilled') {
+        setOppsState({
+          uid: userId,
+          status: 'success',
+          data: projectsRes.value.opportunities,
+          error: null,
+        });
+      } else {
+        setOppsState({
+          uid: userId,
+          status: 'error',
+          data: null,
+          error: getErrorMessage(projectsRes.reason),
+        });
+      }
+    };
+
+    void loadAll();
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  // Refetch per bagian saat tombol "Coba lagi" ditekan (tanpa mengedipkan kartu lain).
+  useEffect(() => {
+    if (!userId || summaryAttempt === 0) return;
+    let alive = true;
+    dashboardService
+      .fetchSummary()
+      .then((data) => {
+        if (alive) {
+          setSummaryState({ uid: userId, status: 'success', data, error: null });
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          setSummaryState({
+            uid: userId,
+            status: 'error',
+            data: null,
+            error: getErrorMessage(err),
+          });
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [userId, summaryAttempt]);
+
+  useEffect(() => {
+    if (!userId || logsAttempt === 0) return;
+    let alive = true;
+    agentService
+      .fetchActivityLogs({ limit: 5 })
+      .then((data) => {
+        if (alive) {
+          setLogsState({ uid: userId, status: 'success', data, error: null });
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          setLogsState({
+            uid: userId,
+            status: 'error',
+            data: null,
+            error: getErrorMessage(err),
+          });
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [userId, logsAttempt]);
+
+  useEffect(() => {
+    if (!userId || oppsAttempt === 0) return;
+    let alive = true;
+    dashboardService
+      .fetchSavedProjects({ includeAllVersions: false, limit: 5 })
+      .then((data) => {
+        if (alive) {
+          setOppsState({
+            uid: userId,
+            status: 'success',
+            data: data.opportunities,
+            error: null,
+          });
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          setOppsState({
+            uid: userId,
+            status: 'error',
+            data: null,
+            error: getErrorMessage(err),
+          });
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [userId, oppsAttempt]);
+
+  const retrySummary = useCallback(() => {
+    setSummaryState({ uid: userId, status: 'loading', data: null, error: null });
+    setSummaryAttempt((c) => c + 1);
+  }, [userId]);
+
+  const retryLogs = useCallback(() => {
+    setLogsState({ uid: userId, status: 'loading', data: null, error: null });
+    setLogsAttempt((c) => c + 1);
+  }, [userId]);
+
+  const retryOpps = useCallback(() => {
+    setOppsState({ uid: userId, status: 'loading', data: null, error: null });
+    setOppsAttempt((c) => c + 1);
+  }, [userId]);
+
+  const summaryLoading =
+    summaryState.uid !== userId || summaryState.status === 'loading';
+  const summaryError =
+    summaryState.uid === userId ? summaryState.error : null;
+  const summary =
+    summaryState.uid === userId && summaryState.status === 'success'
+      ? summaryState.data
+      : null;
+
+  const logsLoading =
+    logsState.uid !== userId || logsState.status === 'loading';
+  const logsError = logsState.uid === userId ? logsState.error : null;
+  const logs =
+    logsState.uid === userId && logsState.status === 'success'
+      ? (logsState.data ?? [])
+      : [];
+
+  const oppsLoading =
+    oppsState.uid !== userId || oppsState.status === 'loading';
+  const oppsError = oppsState.uid === userId ? oppsState.error : null;
+  const opportunities =
+    oppsState.uid === userId && oppsState.status === 'success'
+      ? (oppsState.data ?? [])
+      : [];
+
+  const stats: Stat[] = [
+    {
+      value: summary ? summary.counts.skills : null,
+      label: 'Skill Aktif',
+      icon: 'cap',
+      color: 'bg-[#FFD600]',
+      to: paths.skillProfile,
+    },
+    {
+      value: summary ? summary.counts.opportunities : null,
+      label: 'Peluang Ditemukan',
+      icon: 'trophy',
+      color: 'bg-[#0A84FF]',
+      to: paths.opportunities,
+    },
+    {
+      value: pending,
+      label: 'Perlu Tindakan',
+      icon: 'shield',
+      color: 'bg-[#FF2D20]',
+      to: paths.approvalCenter,
+    },
+  ];
+
+  const hasSkills = summary ? summary.workflow_progress.has_skills : true;
 
   return (
     <DashboardLayout
@@ -51,10 +275,31 @@ export default function DashboardPage() {
       <HeroBanner />
       <StatsGrid stats={stats} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <WorkflowProgress workflow={workflow} />
-        <ActivityLog activities={ACTIVITIES} />
+        <WorkflowProgress
+          progress={summary?.workflow_progress ?? null}
+          pendingCount={pending}
+          loading={summaryLoading}
+          error={summaryError}
+          onRetry={retrySummary}
+        />
+        <ActivityLog
+          activities={logs}
+          loading={logsLoading}
+          error={logsError}
+          onRetry={retryLogs}
+        />
       </div>
-      <OpportunityList items={OPPORTUNITIES} />
+      <OpportunityList
+        items={opportunities}
+        totalCount={summary?.counts.opportunities}
+        loading={oppsLoading}
+        error={oppsError}
+        onRetry={retryOpps}
+        emptyCtaTo={hasSkills ? paths.aiWorkspace : paths.skillProfile}
+        emptyCtaLabel={
+          hasSkills ? 'Mulai Analisis Skill' : 'Lengkapi Profil Skill'
+        }
+      />
     </DashboardLayout>
   );
 }

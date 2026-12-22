@@ -293,4 +293,146 @@ describe('Polymorphic Approval Guard, Idempotency & Tier 3 Safeguards (Tahap 4.4
         assert.equal(resolved.originalRecipientEmail, 'klien-asli@perusahaan.co.id');
         assert.equal(resolved.sentTodayCount, 1);
     });
+
+    function buildGuardFixture(existingAction, nowMs) {
+        const asset = {
+            id: '22222222-2222-4222-8222-222222222222',
+            business_plan_id: '11111111-1111-4111-8111-111111111111',
+            user_id: 'user-demo-123',
+            asset_type: 'pitch_draft',
+            title: 'Pitch UMKM',
+            version_number: 1,
+            status: 'approved',
+            content_body: 'Halo Kak',
+        };
+        asset.content_hash = computeCanonicalHash(buildBusinessAssetHashPayload(asset));
+
+        const approval = {
+            id: '33333333-3333-4333-8333-333333333333',
+            user_id: 'user-demo-123',
+            target_entity_type: 'business_asset',
+            target_entity_id: asset.id,
+            action_type: 'send_pitch_email',
+            payload_hash: asset.content_hash,
+            decision: 'approved',
+        };
+
+        const mockDb = {
+            from(table) {
+                const builder = {
+                    select() { return builder; },
+                    eq() { return builder; },
+                    maybeSingle() {
+                        if (table === 'approval_requests') return Promise.resolve({ data: approval, error: null });
+                        if (table === 'external_actions') return Promise.resolve({ data: existingAction, error: null });
+                        return Promise.resolve({ data: null, error: null });
+                    },
+                };
+                return builder;
+            },
+        };
+
+        return {
+            approval,
+            guard: createApprovalGuard({
+                db: mockDb,
+                assetSvc: { getAssetById: async () => asset },
+                now: () => nowMs,
+            }),
+        };
+    }
+
+    it('menolak pending yang masih segar (< 3 menit) dengan 409 ACTION_IN_PROGRESS', async () => {
+        const nowMs = Date.parse('2026-12-22T10:00:00.000Z');
+        const { approval, guard } = buildGuardFixture(
+            {
+                id: 'ext-1',
+                execution_status: 'pending',
+                created_at: new Date(nowMs - 60_000).toISOString(),
+                updated_at: new Date(nowMs - 60_000).toISOString(),
+            },
+            nowMs
+        );
+
+        await assert.rejects(
+            () => guard.verifyApprovalForExecution({
+                userId: 'user-demo-123',
+                approvalRequestId: approval.id,
+                expectedActionType: 'send_pitch_email',
+            }),
+            (err) => err.statusCode === 409 && err.code === 'ACTION_IN_PROGRESS'
+        );
+    });
+
+    it('menolak pending yang created_at lama tetapi updated_at baru (< 3 menit) — Opsi X', async () => {
+        const nowMs = Date.parse('2026-12-22T10:00:00.000Z');
+        const { approval, guard } = buildGuardFixture(
+            {
+                id: 'ext-2',
+                execution_status: 'pending',
+                created_at: new Date(nowMs - 10 * 60_000).toISOString(),
+                updated_at: new Date(nowMs - 30_000).toISOString(),
+            },
+            nowMs
+        );
+
+        await assert.rejects(
+            () => guard.verifyApprovalForExecution({
+                userId: 'user-demo-123',
+                approvalRequestId: approval.id,
+                expectedActionType: 'send_pitch_email',
+            }),
+            (err) => err.statusCode === 409 && err.code === 'ACTION_IN_PROGRESS'
+        );
+    });
+
+    it('mengizinkan retry saat pending stale (>= 3 menit berdasarkan updated_at)', async () => {
+        const nowMs = Date.parse('2026-12-22T10:00:00.000Z');
+        const staleRow = {
+            id: 'ext-3',
+            execution_status: 'pending',
+            created_at: new Date(nowMs - 10 * 60_000).toISOString(),
+            updated_at: new Date(nowMs - 3 * 60_000).toISOString(),
+        };
+        const { approval, guard } = buildGuardFixture(staleRow, nowMs);
+
+        const verified = await guard.verifyApprovalForExecution({
+            userId: 'user-demo-123',
+            approvalRequestId: approval.id,
+            expectedActionType: 'send_pitch_email',
+        });
+
+        assert.equal(verified.isStalePendingRetry, true);
+        assert.deepEqual(verified.previousFailedAction, staleRow);
+    });
+
+    it('fallback ke created_at bila updated_at null, dan fail-closed bila keduanya kosong', async () => {
+        const nowMs = Date.parse('2026-12-22T10:00:00.000Z');
+        const fallbackRow = {
+            id: 'ext-4',
+            execution_status: 'pending',
+            created_at: new Date(nowMs - 5 * 60_000).toISOString(),
+            updated_at: null,
+        };
+        const fixture1 = buildGuardFixture(fallbackRow, nowMs);
+        const verified = await fixture1.guard.verifyApprovalForExecution({
+            userId: 'user-demo-123',
+            approvalRequestId: fixture1.approval.id,
+            expectedActionType: 'send_pitch_email',
+        });
+        assert.equal(verified.isStalePendingRetry, true);
+
+        const fixture2 = buildGuardFixture(
+            { id: 'ext-5', execution_status: 'pending', created_at: null, updated_at: null },
+            nowMs
+        );
+        await assert.rejects(
+            () => fixture2.guard.verifyApprovalForExecution({
+                userId: 'user-demo-123',
+                approvalRequestId: fixture2.approval.id,
+                expectedActionType: 'send_pitch_email',
+            }),
+            (err) => err.statusCode === 409 && err.code === 'ACTION_IN_PROGRESS'
+        );
+    });
 });

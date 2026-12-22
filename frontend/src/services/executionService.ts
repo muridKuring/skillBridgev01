@@ -12,6 +12,7 @@ import { API_BASE_URL, api } from './api';
 
 const LEGACY_PUBLIC_BUCKET_SEGMENT =
     '/storage/v1/object/public/published-portfolios/';
+export const STALE_PENDING_THRESHOLD_MS = 3 * 60 * 1000; // 3 menit (selaras dengan backend approvalGuard.js)
 
 export interface ListExecutionsParams {
     actionType?: ExternalActionType;
@@ -27,6 +28,7 @@ function normalizeExternalAction(raw: ExternalActionDTO): ExternalActionDTO {
         exported_file_url: raw.exported_file_url ?? null,
         error_message: raw.error_message ?? null,
         executed_at: raw.executed_at ?? null,
+        updated_at: raw.updated_at ?? null,
     };
 }
 
@@ -107,6 +109,24 @@ export function resolvePublicPortfolioUrl(
         return `${API_BASE_URL}/public/portfolios/${assetId}`;
     }
     return null;
+}
+
+/**
+ * Mengecek apakah baris external_actions berstatus 'pending' sudah melewati ambang stale (>= 3 menit).
+ * Memprioritaskan updated_at (Opsi X), fallback ke created_at, dan fail-closed (false)
+ * bila keduanya kosong atau tidak valid.
+ */
+export function isStalePendingAction(
+    action: Pick<ExternalActionDTO, 'execution_status' | 'created_at' | 'updated_at'> | null | undefined,
+    nowMs: number = Date.now(),
+    thresholdMs: number = STALE_PENDING_THRESHOLD_MS,
+): boolean {
+    if (!action || action.execution_status !== 'pending') return false;
+    const rawTs = action.updated_at?.trim() || action.created_at?.trim() || '';
+    if (!rawTs) return false;
+    const parsedMs = Date.parse(rawTs);
+    if (!Number.isFinite(parsedMs)) return false;
+    return nowMs - parsedMs >= thresholdMs;
 }
 
 export const executionService = {

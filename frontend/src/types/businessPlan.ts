@@ -184,37 +184,4 @@ export type PlanLoadResult =
       selectedOpportunityTitle: string | null;
       pendingApprovals: number;
     };
-
-/* -------------------------------------------------------------------------- */
-/* Kompatibilitas sementara untuk src/data/businessPlanData.ts (Tahap 7)      */
-/* -------------------------------------------------------------------------- */
-/** @deprecated Akan dihapus bersama businessPlanData.ts saat pembersihan Tahap 7. */
-export type TierId = 'hemat' | 'standar' | 'premium';
-
-/** @deprecated Gunakan ServicePackageDTO. */
-export interface PricingTier {
-  id: TierId;
-  name: string;
-  price: number;
-  desc: string;
-}
-
-/** @deprecated Gunakan ChecklistItemDTO. */
-export interface ChecklistItem {
-  id: string;
-  label: string;
-  done: boolean;
-}
-
-/** @deprecated Gunakan BusinessPlanDTO. */
-export interface BusinessPlan {
-  title: string;
-  version: number;
-  target: string;
-  scope: string;
-  tiers: PricingTier[];
-  selectedTier: TierId;
-  checklist: ChecklistItem[];
-  hoursPerWeek: number;
-  clientsPerMonth: number;
-}
+    

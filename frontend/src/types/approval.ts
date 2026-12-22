@@ -103,6 +103,7 @@ export interface ExternalActionDTO {
   error_message: string | null;
   executed_at: string | null;
   created_at: string;
+  updated_at?: string | null;
 }
 
 /** Respons PATCH /api/approvals/:approvalId/decide. */

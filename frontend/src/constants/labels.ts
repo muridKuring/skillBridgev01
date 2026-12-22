@@ -120,7 +120,7 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
     DUPLICATE_EXTERNAL_ACTION:
         'Persetujuan ini sudah pernah dieksekusi sebelumnya.',
     DAILY_EMAIL_LIMIT_EXCEEDED:
-        'Batas pengiriman email harian sudah tercapai. Coba lagi besok.',
+        'Batas pengiriman email harian sudah tercapai. Coba lagi setelah 00:00 UTC.',
     RECIPIENT_EMAIL_REQUIRED: 'Alamat email penerima wajib diisi.',
     EMAIL_CONTENT_REQUIRED: 'Subjek dan isi email penawaran tidak boleh kosong.',
     MISSING_APPROVED_RECIPIENT:
@@ -306,6 +306,7 @@ export const ACTIVITY_LOG_STATUS_LABELS: Record<string, string> = {
     pending: 'Menunggu',
     running: 'Sedang Berjalan',
     in_progress: 'Sedang Berjalan',
+    retry: 'Mencoba Ulang',
     retrying: 'Mencoba Ulang',
     started: 'Dimulai',
     processing: 'Sedang Diproses',
