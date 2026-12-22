@@ -41,6 +41,12 @@ export const APPROVAL_ACTION_LABELS = {
     send_pitch_email: 'Kirim Email Penawaran',
 } as const;
 
+export const APPROVAL_STAGE_LABELS = {
+    awaiting_decision: 'Menunggu Keputusan',
+    ready_to_execute: 'Siap Dieksekusi',
+    history: 'Riwayat & Selesai',
+} as const;
+
 export const EXTERNAL_ACTION_TYPE_LABELS = {
     export_file: 'Ekspor Berkas',
     publish_portfolio: 'Publikasi Portofolio',
@@ -133,6 +139,8 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
         'Halaman portofolio tidak ditemukan atau belum dipublikasikan.',
     DEMO_CONFIG_MISSING:
         'Konfigurasi akun demo belum diisi pada file environment (.env).',
+    DEMO_EMAIL_NOT_CONFIGURED:
+        'Alamat email uji untuk akun demo belum dikonfigurasi di server.',
     BUSINESS_PLAN_NOT_FOUND:
         'Rencana bisnis tidak ditemukan atau bukan milik akun Anda.',
     ITEM_LOCKED:
@@ -183,7 +191,7 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
     ALREADY_FINALIZED:
         'Versi ini sudah final dan tidak perlu difinalisasi ulang.',
     ALREADY_PENDING_APPROVAL:
-        'Sudah ada pengajuan yang masih menunggu tinjauan untuk aset dan tindakan ini.',
+        'Sudah ada pengajuan yang masih menunggu tinjauan untuk item dan tindakan ini.',
     TARGET_STATUS_UPDATE_ERROR:
         'Gagal memperbarui status item menuju Menunggu Persetujuan.',
     APPROVAL_CREATE_ERROR: 'Gagal mengirim pengajuan persetujuan.',
@@ -192,6 +200,11 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
     APPROVAL_NOT_FOUND:
         'Pengajuan persetujuan tidak ditemukan atau bukan milik akun Anda.',
     APPROVAL_ALREADY_DECIDED: 'Pengajuan persetujuan ini sudah diputuskan sebelumnya.',
+    APPROVAL_ID_REQUIRED: 'ID pengajuan persetujuan wajib disertakan.',
+    APPROVAL_GUARD_DB_ERROR:
+        'Gagal memverifikasi izin eksekusi pengajuan persetujuan.',
+    ACTION_TYPE_MISMATCH:
+        'Jenis tindakan eksekusi tidak sesuai dengan pengajuan yang disetujui.',
     CONTENT_HASH_MISMATCH:
         'Isi draf berubah sejak diajukan. Ajukan ulang agar sesuai dengan isi terbaru.',
     APPROVAL_DECIDE_ERROR: 'Gagal menyimpan keputusan persetujuan.',
@@ -199,6 +212,25 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
         'Gagal memperbarui status item setelah disetujui.',
     TARGET_REJECT_STATUS_ERROR:
         'Gagal memperbarui status item setelah ditolak.',
+
+    EXTERNAL_ACTION_CHECK_ERROR:
+        'Gagal memeriksa riwayat eksekusi aksi sebelumnya.',
+    EXTERNAL_ACTION_RETRY_INIT_ERROR:
+        'Gagal menyiapkan percobaan ulang aksi eksternal.',
+    EXTERNAL_ACTION_INSERT_ERROR:
+        'Gagal mencatat proses awal aksi eksternal.',
+    EXTERNAL_ACTION_FINALIZE_ERROR:
+        'Gagal menyimpan status akhir aksi eksternal.',
+    EXTERNAL_ACTIONS_LIST_ERROR:
+        'Gagal memuat riwayat eksekusi aksi eksternal.',
+    EMAIL_QUOTA_CHECK_ERROR:
+        'Gagal memeriksa kuota pengiriman email harian Anda.',
+    ASSET_FILE_URL_UPDATE_ERROR:
+        'Gagal memperbarui lokasi berkas hasil ekspor pada aset.',
+    PORTFOLIO_STATUS_UPDATE_ERROR:
+        'Gagal memperbarui status publikasi portofolio.',
+    PITCH_ASSET_STATUS_UPDATE_ERROR:
+        'Gagal memperbarui status aset setelah email penawaran terkirim.',
 };
 
 export function formatLabel(

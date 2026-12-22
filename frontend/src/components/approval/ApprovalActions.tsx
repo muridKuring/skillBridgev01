@@ -1,9 +1,9 @@
-import type { ApprovalDecision } from '../../types/approval';
+import type { ApprovalDecisionAction } from '../../types/approval';
 import Button from '../ui/Button';
 
 interface ApprovalActionsProps {
   /** Keputusan yang sedang diproses untuk kartu ini */
-  busyDecision: ApprovalDecision | null;
+  busyDecision: ApprovalDecisionAction | null;
   /** true jika ada kartu lain yang sedang diproses */
   locked: boolean;
   approveDisabled: boolean;
@@ -23,6 +23,7 @@ export default function ApprovalActions({
   onReject,
 }: ApprovalActionsProps) {
   const off = locked || busyDecision !== null;
+
   return (
     <div className="mt-4 border-t border-slate-300 pt-4">
       {hint && (
@@ -31,13 +32,27 @@ export default function ApprovalActions({
         </p>
       )}
       <div className="grid grid-cols-3 gap-3">
-        <Button variant="primary" onClick={onApprove} loading={busyDecision === 'approve'} disabled={off || approveDisabled}>
+        <Button
+          variant="primary"
+          onClick={onApprove}
+          loading={busyDecision === 'approved'}
+          disabled={off || approveDisabled}
+        >
           Setuju
         </Button>
-        <Button onClick={onRevise} loading={busyDecision === 'revise'} disabled={off}>
+        <Button
+          onClick={onRevise}
+          loading={busyDecision === 'revision_requested'}
+          disabled={off}
+        >
           Revisi
         </Button>
-        <Button variant="danger" onClick={onReject} loading={busyDecision === 'reject'} disabled={off}>
+        <Button
+          variant="danger"
+          onClick={onReject}
+          loading={busyDecision === 'rejected'}
+          disabled={off}
+        >
           Tolak
         </Button>
       </div>

@@ -7,6 +7,7 @@ export const TOOL = {
   SAVE_BUSINESS_PLAN: 'save_business_plan',
   GENERATE_BUSINESS_ASSET: 'generate_business_asset',
   SAVE_BUSINESS_ASSET: 'save_business_asset',
+  FINALIZE_VERSION: 'finalize_version',
   EXPORT_ASSET_FILE: 'export_asset_file',
   PUBLISH_PORTFOLIO: 'publish_portfolio',
   SEND_PITCH_EMAIL: 'send_pitch_email',

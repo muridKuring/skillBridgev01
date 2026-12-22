@@ -1,5 +1,8 @@
 import { useContext } from 'react';
 import { ApprovalStateContext } from '../context/ApprovalStateContext';
+import type { ApprovalNotificationItem } from '../types/approval';
+
+const EMPTY_NOTIFICATIONS: ApprovalNotificationItem[] = [];
 
 /** Seluruh data dan aksi approval. Harus dipakai di dalam <ApprovalProvider>. */
 export function useApprovals() {
@@ -8,7 +11,12 @@ export function useApprovals() {
   return ctx;
 }
 
-/** Hanya jumlah yang menunggu. Mengembalikan 0 (tanpa error) jika provider belum terpasang. */
+/** Total item yang butuh aksi user (Menunggu Keputusan + Siap Dieksekusi). */
 export function usePendingApprovals() {
   return useContext(ApprovalStateContext)?.pendingCount ?? 0;
+}
+
+/** Daftar notifikasi riil untuk lonceng Topbar. Mengembalikan [] jika provider belum terpasang. */
+export function useApprovalNotifications() {
+  return useContext(ApprovalStateContext)?.notifications ?? EMPTY_NOTIFICATIONS;
 }

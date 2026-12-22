@@ -18,6 +18,7 @@ export const listApprovals = asyncHandler(async (req, res) => {
         decision: query.decision,
         targetEntityType: query.target_entity_type,
         actionType: query.action_type,
+        includeIntegrity: query.include_integrity === 'true',
     });
 
     res.status(200).json({

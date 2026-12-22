@@ -19,9 +19,9 @@ export const createApprovalBodySchema = z
         action_metadata: z
             .object({
                 recipient_email: z
-                .string()
-                .email('Format recipient_email tidak valid')
-                .optional(),
+                    .string()
+                    .email('Format recipient_email tidak valid')
+                    .optional(),
                 recipient_name: z.string().trim().min(1).max(120).optional(),
                 email_subject: z.string().trim().min(3).max(200).optional(),
                 export_format: z.enum(['pdf', 'html']).optional(),
@@ -33,12 +33,12 @@ export const createApprovalBodySchema = z
             data.action_type === 'send_pitch_email' &&
             !data.action_metadata?.recipient_email
         ) {
-        ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['action_metadata', 'recipient_email'],
-            message:
-            'action_metadata.recipient_email wajib diisi saat mengajukan send_pitch_email',
-        });
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['action_metadata', 'recipient_email'],
+                message:
+                    'action_metadata.recipient_email wajib diisi saat mengajukan send_pitch_email',
+            });
         }
     });
 
@@ -55,6 +55,7 @@ export const listApprovalsQuerySchema = z.object({
             'send_pitch_email',
         ])
         .optional(),
+    include_integrity: z.enum(['true', 'false']).optional(),
 });
 
 export const decideApprovalBodySchema = z

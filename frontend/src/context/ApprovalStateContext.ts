@@ -1,22 +1,63 @@
 import { createContext } from 'react';
-import type { Approval, ApprovalDecision, EmailQuota, ExecutionResult } from '../types/approval';
-import type { AssetBundle } from '../types/asset';
+import type {
+  ApprovalDecisionAction,
+  ApprovalItem,
+  ApprovalNotificationItem,
+  EmailQuota,
+  RevisionNotice,
+  SendPitchOverrides,
+} from '../types/approval';
 import type { ActionResult } from '../types/skill';
+
+export type ApprovalBusyState = {
+  id: string;
+  kind: ApprovalDecisionAction | 'execute' | 'download';
+} | null;
+
+export interface DecideActionResult extends ActionResult {
+  revision?: RevisionNotice;
+}
+
+export interface ExecuteActionResult extends ActionResult {
+  download?: {
+    url: string;
+    format: 'pdf' | 'html';
+    title: string;
+  };
+  publishedUrl?: string | null;
+}
 
 export interface ApprovalContextType {
   loading: boolean;
   error: boolean;
-  approvals: Approval[];
-  assets: AssetBundle | null;
-  results: ExecutionResult[];
+  items: ApprovalItem[];
+  pendingDecisionItems: ApprovalItem[];
+  readyToExecuteItems: ApprovalItem[];
+  historyItems: ApprovalItem[];
   quota: EmailQuota;
-  /** Jumlah permintaan yang menunggu keputusan. Dipakai badge sidebar, header, dan dashboard. */
+  notifications: ApprovalNotificationItem[];
+  /** Total item yang membutuhkan aksi user (Menunggu Keputusan + Siap Dieksekusi). */
   pendingCount: number;
-  /** Keputusan yang sedang diproses (satu per satu) */
-  busy: { id: string; decision: ApprovalDecision } | null;
-  decide: (approval: Approval, decision: ApprovalDecision, note: string) => Promise<ActionResult>;
-  /** Muat ulang dari awal (menampilkan loading) */
+  /** Satu aksi aktif pada satu waktu agar tidak terjadi race condition atau klik ganda. */
+  busy: ApprovalBusyState;
+  decide: (
+    item: ApprovalItem,
+    decision: ApprovalDecisionAction,
+    note: string,
+  ) => Promise<DecideActionResult>;
+  execute: (
+    item: ApprovalItem,
+    overrides?: SendPitchOverrides,
+  ) => Promise<ExecuteActionResult>;
+  downloadExport: (
+    assetId: string,
+    title: string,
+    fallbackFormat: 'pdf' | 'html',
+  ) => Promise<ExecuteActionResult>;
+  /** Muat ulang penuh (menampilkan skeleton loading). */
   reload: () => void;
 }
 
-export const ApprovalStateContext = createContext<ApprovalContextType | undefined>(undefined);
+export const ApprovalStateContext = createContext<ApprovalContextType | undefined>(
+  undefined,
+);

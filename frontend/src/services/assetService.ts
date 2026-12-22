@@ -1,14 +1,10 @@
 import { APPROVALS_CHANGED_EVENT } from '../data/approvalsData';
-import { DEMO_ASSETS } from '../data/assetsData';
 import type {
   Asset,
   AssetApprovalRequestDTO,
-  AssetBundle,
   AssetContextResult,
   AssetDownloadUrlDTO,
   AssetKind,
-  AssetLoadResult,
-  AssetRequests,
   AssetVersionDTO,
   BusinessAssetDTO,
   BusinessAssetType,
@@ -17,11 +13,8 @@ import type {
   SubmitAssetApprovalPayload,
   UpdateAssetPayload,
 } from '../types/asset';
-import type { BusinessPlanDTO, BusinessPlanRecord } from '../types/businessPlan';
-import { formatRupiahCompact } from '../utils/formatCurrency';
+import type { BusinessPlanRecord } from '../types/businessPlan';
 import { API_BASE_URL, api } from './api';
-import { pricingService } from './pricingService';
-import { skillService } from './skillService';
 
 interface DashboardSummaryResponse {
   workflow_progress: {
@@ -108,76 +101,6 @@ function groupPendingAssetApprovals(
     }
   }
   return grouped;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Helper jembatan sementara Tahap 6/7 (mock approvalService & 3 kartu lama)   */
-/* -------------------------------------------------------------------------- */
-const legacyKey = (uid: string, part: 'assets' | 'requests') =>
-  `sb_asset_${part}_${uid}`;
-
-function legacyRead<T>(k: string): T | null {
-  try {
-    const raw = localStorage.getItem(k);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-function legacyWrite(k: string, v: unknown) {
-  try {
-    localStorage.setItem(k, JSON.stringify(v));
-  } catch {
-    /* abaikan jika storage tidak tersedia */
-  }
-}
-
-function buildLegacyAssets(
-  plan: BusinessPlanDTO,
-  planTitle: string,
-  projects: string,
-  ownerName: string,
-): AssetBundle {
-  const defaultPkg =
-    plan.service_packages.find((p) =>
-      p.tier_name.toLowerCase().includes('standar'),
-    ) ??
-    plan.service_packages[0] ??
-    null;
-  const first = ownerName.split(' ')[0] || ownerName;
-  const idea = planTitle.toLowerCase();
-  const priceText = defaultPkg
-    ? `paket ${defaultPkg.tier_name} ${formatRupiahCompact(defaultPkg.price_amount)} (ESTIMASI)`
-    : 'estimasi harga menyesuaikan ruang lingkup';
-
-  return {
-    portfolio: {
-      kind: 'portfolio',
-      version: plan.version_number,
-      name: ownerName,
-      tagline: `Layanan ${idea} untuk ${plan.target_client.replace(/\.$/, '')}`,
-      projects:
-        projects
-          .split(/[,;]/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .join(' · ') || 'Tambahkan proyekmu lewat tombol Edit',
-    },
-    proposal: {
-      kind: 'proposal',
-      version: plan.version_number,
-      title: `Penawaran ${planTitle}`,
-      summary: `Ruang lingkup, jadwal pengerjaan, ${priceText}`,
-    },
-    pitch: {
-      kind: 'pitch',
-      version: plan.version_number,
-      to: '',
-      subject: `Bantuan ${idea} untuk usaha Anda`,
-      message: `Halo, saya ${first}. Saya bisa bantu ${idea} untuk usaha Anda.`,
-    },
-  };
 }
 
 /** @deprecated Dipakai oleh 3 komponen kartu lama hingga pembersihan Tahap 7. */
@@ -451,49 +374,5 @@ export const assetService = {
   /** URL viewer publik aman (CSP sandbox) khusus aset portfolio_html berstatus published. */
   getPublicPortfolioUrl(assetId: string): string {
     return `${API_BASE_URL}/public/portfolios/${assetId}`;
-  },
-
-  /* ------------------------------------------------------------------------ */
-  /* Jembatan sementara khusus approvalService.ts hingga Tahap 6              */
-  /* ------------------------------------------------------------------------ */
-  /** @deprecated Akan dihapus saat approvalService.ts diintegrasikan di Tahap 6. */
-  async load(
-    userId: string,
-    isDemo: boolean,
-    ownerName: string,
-  ): Promise<AssetLoadResult> {
-    const requests = legacyRead<AssetRequests>(legacyKey(userId, 'requests')) ?? {};
-    const stored = legacyRead<AssetBundle>(legacyKey(userId, 'assets'));
-    if (stored) {
-      return { status: 'ready', assets: stored, requests };
-    }
-    if (isDemo) {
-      return { status: 'ready', assets: DEMO_ASSETS, requests };
-    }
-
-    const [planCtx, { profile }] = await Promise.all([
-      pricingService.loadContext(),
-      skillService.load(userId, isDemo),
-    ]);
-    if (planCtx.status !== 'ready') return { status: 'no-plan' };
-
-    return {
-      status: 'ready',
-      assets: buildLegacyAssets(
-        planCtx.plan,
-        planCtx.opportunityTitle,
-        profile.projects,
-        ownerName,
-      ),
-      requests,
-    };
-  },
-
-  /** @deprecated Akan dihapus saat approvalService.ts diintegrasikan di Tahap 6. */
-  removeRequest(userId: string, kind: AssetKind) {
-    const current = legacyRead<AssetRequests>(legacyKey(userId, 'requests')) ?? {};
-    delete current[kind];
-    legacyWrite(legacyKey(userId, 'requests'), current);
-    window.dispatchEvent(new Event(APPROVALS_CHANGED_EVENT));
   },
 };

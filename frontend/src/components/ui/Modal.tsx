@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '../../utils/cn';
 
 const HEAD = { yellow: 'bg-[#FFD600]', blue: 'bg-[#0A84FF] text-white', red: 'bg-[#FF2D20]' } as const;
@@ -63,9 +64,9 @@ export default function Modal({ open, title, onClose, tone = 'yellow', size = 'm
     };
   }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
         type="button"
@@ -93,6 +94,7 @@ export default function Modal({ open, title, onClose, tone = 'yellow', size = 'm
         <div className="p-5 text-sm text-slate-800">{children}</div>
         {footer && <footer className="flex flex-wrap justify-end gap-3 px-5 pb-5">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
