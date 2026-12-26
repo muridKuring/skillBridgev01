@@ -12,6 +12,21 @@ import { Icon } from '../../components/ui/Icons';
 import { CARD } from '../../components/ui/Styles';
 import { useAuth } from '../../context/useAuth';
 import { useAgentExecution } from '../../hooks/useAgentExecution';
+import { PROFICIENCY_LEVEL_LABELS } from '../../constants/labels';
+import type { SkillProfileDraft } from '../../types/skill';
+
+function getHighestSkillLevelLabel(draft: SkillProfileDraft): string {
+  if (draft.skills.some((s) => s.proficiency_level === 'advanced')) {
+    return PROFICIENCY_LEVEL_LABELS.advanced;
+  }
+  if (draft.skills.some((s) => s.proficiency_level === 'intermediate')) {
+    return PROFICIENCY_LEVEL_LABELS.intermediate;
+  }
+  if (draft.skills.some((s) => s.proficiency_level === 'beginner')) {
+    return PROFICIENCY_LEVEL_LABELS.beginner;
+  }
+  return 'Belum diisi';
+}
 
 function PageSkeleton() {
   return (
@@ -38,10 +53,13 @@ export default function AiWorkspacePage() {
   const { session, context, summary } = ai;
 
   const name = user?.fullName ?? 'Pengguna';
-  const profile = context?.profile;
+  const draft = context?.draft;
   const analysis = context?.analysis;
-  const meta = profile
-    ? `${user?.educationStatus ?? 'Pelajar'} · ${profile.level} · ${profile.hoursPerWeek} jam/minggu`
+  const skillNames = draft
+    ? draft.skills.map((s) => s.skill_name.trim()).filter(Boolean)
+    : [];
+  const meta = draft
+    ? `${user?.educationStatus ?? 'Pelajar'} · ${getHighestSkillLevelLabel(draft)} · ${draft.weekly_available_hours} jam/minggu`
     : '';
 
   return (
@@ -96,10 +114,16 @@ export default function AiWorkspacePage() {
               logsError={ai.logsError}
               onRefreshLogs={ai.refreshLogs}
               activeWorkflow={ai.activeWorkflow}
-              onRunWorkflow={(kind) => void ai.runWorkflow(kind)}
-              hasSkills={(profile?.skills.length ?? 0) > 0}
+              onRunWorkflow={(kind, note) => void ai.runWorkflow(kind, note)}
+              loadingWorkflowState={ai.loadingLogs && !summary}
+              profileReady={ai.profileReady}
+              profileBlockReason={ai.profileBlockReason}
+              hasAnalysis={Boolean(summary?.latestAnalysisId)}
               hasSelectedOpportunity={Boolean(summary?.selectedOpportunityId)}
               hasActivePlan={Boolean(summary?.latestBusinessPlanId)}
+              hasAnyBusinessPlan={Boolean(summary?.hasAnyBusinessPlan)}
+              assetsForActivePlanCount={summary?.assetsForActivePlanCount ?? 0}
+              totalAssetsCount={summary?.assetsCount ?? 0}
             />
           </div>
 
@@ -107,7 +131,7 @@ export default function AiWorkspacePage() {
             <ContextCard
               name={name}
               meta={meta}
-              skills={profile?.skills ?? []}
+              skills={skillNames}
               done={ai.doneTasks}
               total={session.tasks.length}
               currentTask={ai.currentTask}

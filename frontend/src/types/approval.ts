@@ -132,6 +132,7 @@ export interface ExecuteExportResult {
   };
   download: {
     format: 'pdf' | 'html';
+    filename?: string;
     bucket: string;
     storage_path: string;
     signed_url: string;

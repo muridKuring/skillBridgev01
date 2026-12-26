@@ -58,7 +58,9 @@ export interface AgentWorkflowSummary {
   latestBusinessPlanId: string | null;
   latestBusinessPlanTitle: string | null;
   latestBusinessPlanVersion: number | null;
+  hasAnyBusinessPlan?: boolean;
   assetsCount: number;
+  assetsForActivePlanCount?: number;
   pendingApprovalsCount: number;
   readyToExecuteCount: number;
   exportAction: ExternalActionStepInfo;

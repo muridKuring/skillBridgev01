@@ -15,8 +15,6 @@ import type {
   SkillAnalysis,
   SkillAnalysisRecord,
   SkillItemErrors,
-  SkillLevel,
-  SkillProfile,
   SkillProfileDraft,
   SkillProfileRecord,
   SkillProjectErrors,
@@ -305,8 +303,6 @@ export function mapAnalysisRecord(
     reason,
     reasons,
     createdAt: record.created_at,
-    version: 1,
-    saved: true,
   };
 }
 
@@ -444,6 +440,38 @@ export function isAnalysisStale(
   return latestEditTime - analysisTime > 2000;
 }
 
+/** Mengembalikan alasan singkat bila profil yang tersimpan belum memenuhi syarat eksekusi Workflow 1. */
+export function summarizeProfileBlockReason(
+  profileRecord: SkillProfileRecord | null,
+  draft: SkillProfileDraft,
+): string | null {
+  if (!profileRecord) {
+    return 'Lengkapi & simpan Profil Skill dulu untuk menjalankan analisis.';
+  }
+  const errs = validateProfile(draft);
+  if (Object.keys(errs).length === 0) return null;
+
+  if (errs.goal_statement) {
+    return 'Tujuan utama minimal 10 karakter (maks. 1000). Lengkapi & simpan Profil Skill dulu.';
+  }
+  if (errs.weekly_available_hours) {
+    return 'Waktu luang per minggu harus 1–168 jam. Perbaiki & simpan Profil Skill dulu.';
+  }
+  if (errs.income_target) {
+    return 'Target penghasilan tidak valid. Perbaiki & simpan Profil Skill dulu.';
+  }
+  if (errs.summary_notes) {
+    return 'Catatan ringkas melebihi 2000 karakter. Perbaiki & simpan Profil Skill dulu.';
+  }
+  if (errs.skills) {
+    return 'Tambahkan minimal 1 keahlian dan simpan Profil Skill dulu.';
+  }
+  if (errs.skillItems) {
+    return 'Lengkapi nama, kategori, atau detail proyek pada daftar keahlian lalu simpan profil.';
+  }
+  return 'Lengkapi & simpan Profil Skill dulu untuk menjalankan analisis.';
+}
+
 /* ---------- akses API backend ---------- */
 export interface LoadedSkillWorkspace {
   profileRecord: SkillProfileRecord | null;
@@ -453,36 +481,12 @@ export interface LoadedSkillWorkspace {
   opportunitiesCount: number;
 }
 
-function toLegacySkillLevel(draft: SkillProfileDraft): SkillLevel {
-  if (draft.skills.some((s) => s.proficiency_level === 'advanced')) return 'Mahir';
-  if (draft.skills.some((s) => s.proficiency_level === 'intermediate')) return 'Menengah';
-  return 'Pemula';
-}
-
-function toLegacyProfile(draft: SkillProfileDraft): SkillProfile {
-  const projectTitles = draft.skills
-    .flatMap((s) => s.sample_projects.map((p) => p.title.trim()))
-    .filter(Boolean)
-    .join(', ');
-
-  return {
-    skills: draft.skills.map((s) => s.skill_name.trim()).filter(Boolean),
-    level: toLegacySkillLevel(draft),
-    projects: projectTitles,
-    interest: draft.summary_notes.trim() || draft.goal_statement.trim(),
-    hoursPerWeek: draft.weekly_available_hours,
-    incomeTarget: draft.income_target,
-  };
-}
-
 export interface LoadedSkillWorkspace {
   profileRecord: SkillProfileRecord | null;
   skills: UserSkillRecord[];
   draft: SkillProfileDraft;
   analysis: SkillAnalysis | null;
   opportunitiesCount: number;
-  /** @deprecated Sementara untuk kompatibilitas service/hook mock Tahap 3B–5. */
-  profile: SkillProfile;
 }
 
 export interface Workflow1Result {
@@ -510,8 +514,7 @@ export const skillService = {
     return { profileRecord, skills: extractSkillList(rawSkills) };
   },
 
-  async load(...legacyArgs: [userId?: string, isDemo?: boolean]): Promise<LoadedSkillWorkspace> {
-    void legacyArgs;
+  async load(): Promise<LoadedSkillWorkspace> {
     const [{ profileRecord, skills }, savedProjects] = await Promise.all([
       this.loadProfileAndSkills(),
       api.get<{
@@ -537,7 +540,6 @@ export const skillService = {
       draft,
       analysis,
       opportunitiesCount,
-      profile: toLegacyProfile(draft),
     };
   },
 

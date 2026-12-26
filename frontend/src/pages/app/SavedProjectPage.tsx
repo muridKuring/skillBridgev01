@@ -179,7 +179,14 @@ export default function SavedProjectPage() {
   const handleDownloadAsset = useCallback(async (assetId: string) => {
     try {
       const result = await assetService.getDownloadUrl(assetId);
-      return result.signed_url;
+      const resolvedFilename =
+        result.filename ||
+        `${result.format === 'html' ? 'portofolio' : 'proposal'}-v${result.version_number || 1}.${result.format}`;
+      return {
+        url: result.signed_url,
+        filename: resolvedFilename,
+        format: result.format,
+      };
     } catch (err) {
       throw new Error(getErrorMessage(err), { cause: err });
     }

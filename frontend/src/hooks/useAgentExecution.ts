@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatActivityLogStatus } from '../constants/labels';
 import { useAuth } from '../context/useAuth';
 import {
@@ -8,7 +8,11 @@ import {
   getErrorMessage,
   summarizeWorkflowResult,
 } from '../services/agentService';
-import { skillService } from '../services/skillService';
+import {
+  skillService,
+  summarizeProfileBlockReason,
+  type LoadedSkillWorkspace,
+} from '../services/skillService';
 import type {
   ActivityLogRecord,
   AgentSession,
@@ -16,8 +20,7 @@ import type {
   ChatMessage,
   WorkflowKind,
 } from '../types/agent';
-import type { SkillAnalysis, SkillProfile } from '../types/skill';
-import { useBeforeUnloadGuard } from './useBeforeUnloadGuard';
+import { useLeaveGuard } from './useLeaveGuard';
 
 let messageCounter = 0;
 const nextMessageId = () => `msg-${Date.now()}-${messageCounter++}`;
@@ -25,7 +28,14 @@ const nextMessageId = () => `msg-${Date.now()}-${messageCounter++}`;
 const WORKFLOW_START_LABEL: Record<WorkflowKind, string> = {
   skill_opportunity: 'Menjalankan Analisis Skill & Riset Peluang ke server…',
   business_plan: 'Menyusun Rencana Bisnis & Paket Harga ke server…',
-  asset_generation: 'Membuat Draf Aset Bisnis ke server (menunggu persetujuan sebelum eksekusi)…',
+  asset_generation:
+    'Membuat Draf Aset Bisnis ke server (menunggu persetujuan sebelum eksekusi)…',
+};
+
+const WORKFLOW_GUARD_LABEL: Record<WorkflowKind, string> = {
+  skill_opportunity: 'Analisis Skill & Riset Peluang',
+  business_plan: 'Penyusunan Rencana Bisnis',
+  asset_generation: 'Pembuatan Draf Aset Bisnis',
 };
 
 const WORKFLOW_KEYWORD_REGEX =
@@ -33,7 +43,7 @@ const WORKFLOW_KEYWORD_REGEX =
 
 interface ContextState {
   userId: string;
-  data: { profile: SkillProfile; analysis: SkillAnalysis | null } | null;
+  data: LoadedSkillWorkspace | null;
   error: boolean;
 }
 
@@ -49,7 +59,17 @@ interface TelemetryState {
 export function useAgentExecution() {
   const { user } = useAuth();
   const userId = user?.id ?? 'guest';
-  const isDemo = !!user?.isDemo;
+
+  const isMountedRef = useRef(true);
+  const activeUserIdRef = useRef(userId);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    activeUserIdRef.current = userId;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [userId]);
 
   const [contextAttempt, setContextAttempt] = useState(0);
   const [logsAttempt, setLogsAttempt] = useState(0);
@@ -70,19 +90,33 @@ export function useAgentExecution() {
     error: null,
   });
 
-  const [chatState, setChatState] = useState<{ userId: string; messages: ChatMessage[] }>(() => ({
+  const [chatState, setChatState] = useState<{
+    userId: string;
+    messages: ChatMessage[];
+  }>(() => ({
     userId,
     messages: agentService.readChat(userId),
   }));
 
-  const [overrideState, setOverrideState] = useState<{ userId: string; map: Record<string, boolean> }>({
+  const [overrideState, setOverrideState] = useState<{
+    userId: string;
+    map: Record<string, boolean>;
+  }>({
     userId,
     map: {},
   });
 
   const context = contextState.userId === userId ? contextState.data : null;
   const contextError = contextState.userId === userId ? contextState.error : false;
-  const hasSkills = (context?.profile.skills.length ?? 0) > 0;
+
+  const profileBlockReason = useMemo(
+    () =>
+      context
+        ? summarizeProfileBlockReason(context.profileRecord, context.draft)
+        : 'Memuat data Profil Skill…',
+    [context],
+  );
+  const profileReady = Boolean(context) && profileBlockReason === null;
 
   const summary = telemetryState.userId === userId ? telemetryState.summary : null;
   const logs = useMemo(
@@ -93,7 +127,8 @@ export function useAgentExecution() {
   const logsError = telemetryState.userId === userId ? telemetryState.error : null;
 
   const messages = useMemo(
-    () => (chatState.userId === userId ? chatState.messages : agentService.readChat(userId)),
+    () =>
+      chatState.userId === userId ? chatState.messages : agentService.readChat(userId),
     [chatState, userId],
   );
 
@@ -106,7 +141,7 @@ export function useAgentExecution() {
   useEffect(() => {
     let alive = true;
     skillService
-      .load(userId, isDemo)
+      .load()
       .then((data) => {
         if (alive) {
           setContextState({ userId, data, error: false });
@@ -120,7 +155,7 @@ export function useAgentExecution() {
     return () => {
       alive = false;
     };
-  }, [userId, isDemo, contextAttempt]);
+  }, [userId, contextAttempt]);
 
   // Muat status nyata (saved-projects) & log aktivitas server sekali per akun/refresh
   useEffect(() => {
@@ -158,8 +193,10 @@ export function useAgentExecution() {
 
   const appendMessages = useCallback(
     (incoming: ChatMessage[]) => {
+      if (!isMountedRef.current || activeUserIdRef.current !== userId) return;
       setChatState((prev) => {
-        const base = prev.userId === userId ? prev.messages : agentService.readChat(userId);
+        const base =
+          prev.userId === userId ? prev.messages : agentService.readChat(userId);
         const next = [...base, ...incoming];
         agentService.saveChat(userId, next);
         return { userId, messages: next };
@@ -211,8 +248,8 @@ export function useAgentExecution() {
   }, [userId]);
 
   const steps = useMemo(
-    () => buildStepsFromBackend(summary, logs, hasSkills),
-    [summary, logs, hasSkills],
+    () => buildStepsFromBackend(summary, logs, profileReady),
+    [summary, logs, profileReady],
   );
 
   const tasks = useMemo(() => {
@@ -240,26 +277,40 @@ export function useAgentExecution() {
     async (kind: WorkflowKind, note?: string, retryId?: string) => {
       if (activeWorkflow !== null) return;
 
-      if (kind === 'skill_opportunity' && !hasSkills) {
+      if (kind === 'skill_opportunity' && !profileReady) {
         appendMessages([
           {
             id: nextMessageId(),
             role: 'agent',
-            text: 'Profil skill kamu masih kosong. Isi dulu minimal satu skill di halaman Profil Skill sebelum menjalankan Analisis & Riset Peluang.',
+            text:
+              profileBlockReason ??
+              'Profil Skill belum lengkap. Lengkapi & simpan Profil Skill terlebih dahulu sebelum menjalankan Analisis & Riset Peluang.',
           },
         ]);
         return;
       }
 
-      if (kind === 'business_plan' && !summary?.selectedOpportunityId) {
-        appendMessages([
-          {
-            id: nextMessageId(),
-            role: 'agent',
-            text: 'Belum ada peluang yang dipilih. Buka halaman Peluang dan pilih 1 peluang terlebih dahulu sebelum menyusun Rencana Bisnis.',
-          },
-        ]);
-        return;
+      if (kind === 'business_plan') {
+        if (!summary?.latestAnalysisId) {
+          appendMessages([
+            {
+              id: nextMessageId(),
+              role: 'agent',
+              text: 'Belum ada hasil analisis skill. Jalankan langkah "1. Analisis & Riset" terlebih dahulu sebelum menyusun Rencana Bisnis.',
+            },
+          ]);
+          return;
+        }
+        if (!summary.selectedOpportunityId) {
+          appendMessages([
+            {
+              id: nextMessageId(),
+              role: 'agent',
+              text: 'Belum ada peluang yang dipilih. Buka halaman Peluang dan pilih 1 peluang terlebih dahulu sebelum menyusun Rencana Bisnis.',
+            },
+          ]);
+          return;
+        }
       }
 
       if (kind === 'asset_generation' && !summary?.latestBusinessPlanId) {
@@ -267,7 +318,9 @@ export function useAgentExecution() {
           {
             id: nextMessageId(),
             role: 'agent',
-            text: 'Rencana bisnis aktif belum tersedia. Jalankan dulu langkah "2. Rencana Bisnis" sebelum membuat Draf Aset.',
+            text: summary?.hasAnyBusinessPlan
+              ? 'Peluang yang sedang dipilih belum memiliki rencana bisnis aktif. Jalankan dulu langkah "2. Rencana Bisnis" untuk peluang tersebut.'
+              : 'Rencana bisnis aktif belum tersedia. Jalankan dulu langkah "2. Rencana Bisnis" sebelum membuat Draf Aset.',
           },
         ]);
         return;
@@ -275,7 +328,9 @@ export function useAgentExecution() {
 
       setActiveWorkflow(kind);
       setRetryingStepId(retryId ?? null);
-      appendMessages([{ id: nextMessageId(), role: 'agent', text: WORKFLOW_START_LABEL[kind] }]);
+      appendMessages([
+        { id: nextMessageId(), role: 'agent', text: WORKFLOW_START_LABEL[kind] },
+      ]);
 
       try {
         let result: unknown;
@@ -293,17 +348,25 @@ export function useAgentExecution() {
           });
         }
 
+        if (!isMountedRef.current || activeUserIdRef.current !== userId) return;
+
         appendMessages([
-          { id: nextMessageId(), role: 'agent', text: summarizeWorkflowResult(kind, result) },
+          {
+            id: nextMessageId(),
+            role: 'agent',
+            text: summarizeWorkflowResult(kind, result),
+          },
         ]);
 
         // Segarkan konteks skill + snapshot DB + log aktivitas setelah alur kerja selesai
-        const updatedContext = await skillService.load(userId, isDemo).catch(() => null);
+        const updatedContext = await skillService.load().catch(() => null);
+        if (!isMountedRef.current || activeUserIdRef.current !== userId) return;
         if (updatedContext) {
           setContextState({ userId, data: updatedContext, error: false });
         }
         await refreshTelemetry();
       } catch (err) {
+        if (!isMountedRef.current || activeUserIdRef.current !== userId) return;
         appendMessages([
           {
             id: nextMessageId(),
@@ -311,14 +374,23 @@ export function useAgentExecution() {
             text: `Eksekusi gagal: ${getErrorMessage(err)}`,
           },
         ]);
-        // Tetap segarkan log agar catatan error dari server tampil
         await refreshTelemetry();
       } finally {
-        setActiveWorkflow(null);
-        setRetryingStepId(null);
+        if (isMountedRef.current && activeUserIdRef.current === userId) {
+          setActiveWorkflow(null);
+          setRetryingStepId(null);
+        }
       }
     },
-    [activeWorkflow, appendMessages, hasSkills, isDemo, refreshTelemetry, summary, userId],
+    [
+      activeWorkflow,
+      appendMessages,
+      profileBlockReason,
+      profileReady,
+      refreshTelemetry,
+      summary,
+      userId,
+    ],
   );
 
   const send = useCallback(
@@ -469,9 +541,15 @@ export function useAgentExecution() {
           ? 'Semua langkah selesai'
           : 'Menunggu instruksi';
 
-  // Lindungi proses AI yang sedang berjalan dari refresh atau tutup tab tak sengaja.
-  // Catatan: tidak menahan klik <Link> internal React Router.
-  useBeforeUnloadGuard(activeWorkflow !== null);
+  useLeaveGuard(activeWorkflow !== null, {
+    id: 'ai-workflow',
+    title: 'Proses AI masih berjalan',
+    description: activeWorkflow
+      ? `${WORKFLOW_GUARD_LABEL[activeWorkflow]} sedang diproses oleh server dan dapat memakan waktu beberapa menit.`
+      : 'Proses AI sedang berjalan di server.',
+    warning:
+      'Berpindah halaman sekarang akan menghentikan tampilan progres lokal. Kamu bisa memeriksa hasilnya nanti di Log Aktivitas.',
+  });
 
   return {
     session,
@@ -486,6 +564,8 @@ export function useAgentExecution() {
     activeWorkflow,
     retryingStepId,
     working: activeWorkflow !== null,
+    profileReady,
+    profileBlockReason,
     doneTasks,
     doneSteps,
     currentTask,

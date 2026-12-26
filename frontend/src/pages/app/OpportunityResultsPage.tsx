@@ -53,6 +53,7 @@ export default function OpportunityResultsPage() {
   const handleChoose = async (id: string) => {
     const result = await op.choose(id);
     notify(result);
+    return result;
   };
 
   return (
@@ -152,8 +153,8 @@ export default function OpportunityResultsPage() {
               loading={op.selectingId === whyIdea.id}
               disabled={op.selectedId === whyIdea.id || op.selectingId !== null}
               onClick={async () => {
-                await handleChoose(whyIdea.id);
-                setWhyId(null);
+                const result = await handleChoose(whyIdea.id);
+                if (result.ok) setWhyId(null);
               }}
             >
               {op.selectedId === whyIdea.id

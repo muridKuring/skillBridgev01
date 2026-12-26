@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { createAssetService } from '../src/services/assetService.js';
 import { createAssetRouter } from '../src/routes/assetRoutes.js';
+import { buildExportFilename } from '../src/services/storageService.js';
 
 function startTestServer(router) {
     const app = express();
@@ -66,6 +67,7 @@ describe('GET /api/assets/:assetId/download-url & getAssetDownloadUrl', () => {
 
     it('mengembalikan Signed URL segar untuk proposal_pdf yang memiliki file_url privat valid', async () => {
         let signedPathArg = null;
+        let signedOptionsArg = null;
         const assetSvc = createAssetService({
             db: createMockDb({
                 asset: {
@@ -78,13 +80,15 @@ describe('GET /api/assets/:assetId/download-url & getAssetDownloadUrl', () => {
                 },
             }),
             storageSvc: {
-                async createPrivateSignedUrl(path) {
+                async createPrivateSignedUrl(path, _expiresIn, options) {
                     signedPathArg = path;
+                    signedOptionsArg = options;
                     return {
                         bucket: 'exported-assets',
                         path,
-                        signedUrl: 'https://example.supabase.co/signed/proposal.pdf?token=abc',
+                        signedUrl: 'https://example.supabase.co/signed/proposal.pdf?token=abc&download=proposal-v2.pdf',
                         expiresInSeconds: 3600,
+                        filename: options?.download,
                     };
                 },
             },
@@ -93,8 +97,10 @@ describe('GET /api/assets/:assetId/download-url & getAssetDownloadUrl', () => {
         const result = await assetSvc.getAssetDownloadUrl(userId, assetId);
 
         assert.equal(signedPathArg, pdfPath);
+        assert.deepEqual(signedOptionsArg, { download: 'proposal-v2.pdf' });
         assert.equal(result.asset_id, assetId);
         assert.equal(result.format, 'pdf');
+        assert.equal(result.filename, 'proposal-v2.pdf');
         assert.equal(result.bucket, 'exported-assets');
         assert.equal(result.storage_path, pdfPath);
         assert.equal(result.expires_in_seconds, 3600);
@@ -103,6 +109,7 @@ describe('GET /api/assets/:assetId/download-url & getAssetDownloadUrl', () => {
 
     it('fallback ke external_actions.exported_file_url jika file_url portfolio_html sudah tertimpa URL viewer publik', async () => {
         let signedPathArg = null;
+        let signedOptionsArg = null;
         const assetSvc = createAssetService({
             db: createMockDb({
                 asset: {
@@ -120,13 +127,15 @@ describe('GET /api/assets/:assetId/download-url & getAssetDownloadUrl', () => {
                 },
             }),
             storageSvc: {
-                async createPrivateSignedUrl(path) {
+                async createPrivateSignedUrl(path, _expiresIn, options) {
                     signedPathArg = path;
+                    signedOptionsArg = options;
                     return {
                         bucket: 'exported-assets',
                         path,
-                        signedUrl: 'https://example.supabase.co/signed/portfolio.html?token=xyz',
+                        signedUrl: 'https://example.supabase.co/signed/portfolio.html?token=xyz&download=portofolio-v1.html',
                         expiresInSeconds: 3600,
+                        filename: options?.download,
                     };
                 },
             },
@@ -135,7 +144,9 @@ describe('GET /api/assets/:assetId/download-url & getAssetDownloadUrl', () => {
         const result = await assetSvc.getAssetDownloadUrl(userId, assetId);
 
         assert.equal(signedPathArg, htmlPath);
+        assert.deepEqual(signedOptionsArg, { download: 'portofolio-v1.html' });
         assert.equal(result.format, 'html');
+        assert.equal(result.filename, 'portofolio-v1.html');
         assert.equal(result.storage_path, htmlPath);
     });
 
@@ -277,5 +288,24 @@ describe('GET /api/assets/:assetId/download-url & getAssetDownloadUrl', () => {
 
         const response = await fetch(`${baseUrl}/api/assets/bukan-uuid/download-url`);
         assert.equal(response.status, 400);
+    });
+
+    it('buildExportFilename menghasilkan nama aman untuk html/pdf dan fallback versi invalid', () => {
+        assert.equal(
+            buildExportFilename({ format: 'html', assetType: 'portfolio_html', versionNumber: 3 }),
+            'portofolio-v3.html'
+        );
+        assert.equal(
+            buildExportFilename({ format: 'pdf', assetType: 'proposal_pdf', versionNumber: 2 }),
+            'proposal-v2.pdf'
+        );
+        assert.equal(
+            buildExportFilename({ format: '', assetType: 'portfolio_html', versionNumber: -5 }),
+            'portofolio-v1.html'
+        );
+        assert.equal(
+            buildExportFilename({ format: 'htm', assetType: 'portfolio_html', versionNumber: '4' }),
+            'portofolio-v4.html'
+        );
     });
 });

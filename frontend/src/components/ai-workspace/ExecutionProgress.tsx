@@ -6,6 +6,7 @@ import Badge, { type BadgeTone } from '../ui/Badge';
 import Button from '../ui/Button';
 import ProgressBar from '../ui/ProgressBar';
 import ExecutionItem from './ExecutionItem';
+import { formatActivityError } from '../../utils/formatActivityError';
 
 const LOG_TONE: Record<StepStatus, BadgeTone> = {
   completed: 'yellow',
@@ -129,6 +130,7 @@ export default function ExecutionProgress({
                 {logs.map((log) => {
                   const mappedStatus = normalizeStepStatus(log.status);
                   const levelLabel = formatApprovalLevel(log.approval_level);
+                  const errorText = formatActivityError(log.error_detail);
                   return (
                     <li key={log.id} className="py-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -153,8 +155,14 @@ export default function ExecutionProgress({
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
-                      {log.error_detail && (
-                        <p className="mt-1 text-[11px] font-medium text-red-700">{log.error_detail}</p>
+                      {errorText && (
+                        <p
+                          className={`mt-1 text-[11px] font-medium ${
+                            mappedStatus === 'failed' ? 'text-red-700' : 'text-amber-800'
+                          }`}
+                        >
+                          {errorText}
+                        </p>
                       )}
                     </li>
                   );

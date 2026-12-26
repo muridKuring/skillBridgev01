@@ -43,12 +43,6 @@ export interface ServiceIdea {
   isSelected: boolean;
   createdAt?: string;
   updatedAt?: string;
-  /** @deprecated Sementara untuk kompatibilitas data/service mock Tahap 3C–5. */
-  priceMin: number;
-  /** @deprecated Sementara untuk kompatibilitas data/service mock Tahap 3C–5. */
-  priceMax: number;
-  /** @deprecated Sementara untuk kompatibilitas data/service mock Tahap 3C–5. */
-  recommended: boolean;
 }
 
 export interface OpportunityData {

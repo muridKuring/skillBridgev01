@@ -7,6 +7,7 @@ interface ApprovalModalProps {
   title: string;
   description: ReactNode;
   warning?: string;
+  cancelLabel?: string;
   confirmLabel: string;
   tone?: 'primary' | 'danger';
   busy?: boolean;
@@ -20,6 +21,7 @@ export default function ApprovalModal({
   title,
   description,
   warning,
+  cancelLabel = 'Batal',
   confirmLabel,
   tone = 'primary',
   busy = false,
@@ -35,7 +37,7 @@ export default function ApprovalModal({
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>
-            Batal
+            {cancelLabel}
           </Button>
           <Button variant={tone === 'danger' ? 'danger' : 'primary'} onClick={onConfirm} loading={busy}>
             {confirmLabel}

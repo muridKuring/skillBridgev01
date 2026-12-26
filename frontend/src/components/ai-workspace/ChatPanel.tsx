@@ -1,12 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { QUICK_PROMPTS } from '../../data/agentData';
-import type { ActivityLogRecord, ChatMessage, ExecutionStep, WorkflowKind } from '../../types/agent';
+import { paths } from '../../routes/paths';
+import type {
+  ActivityLogRecord,
+  ChatMessage,
+  ExecutionStep,
+  WorkflowKind,
+} from '../../types/agent';
 import { cn } from '../../utils/cn';
-import Button from '../ui/Button';
+import { Icon } from '../ui/Icons';
 import { CARD, riseStyle } from '../ui/Styles';
 import ChatBubble from './ChatBubble';
 import ChatInput from './ChatInput';
 import ExecutionProgress from './ExecutionProgress';
+import WorkflowRerunModal from './WorkflowRerunModal';
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -20,10 +28,29 @@ interface ChatPanelProps {
   logsError?: string | null;
   onRefreshLogs?: () => void;
   activeWorkflow?: WorkflowKind | null;
-  onRunWorkflow?: (kind: WorkflowKind) => void;
-  hasSkills?: boolean;
+  onRunWorkflow?: (kind: WorkflowKind, note?: string) => void;
+  loadingWorkflowState?: boolean;
+  profileReady?: boolean;
+  profileBlockReason?: string | null;
+  hasAnalysis?: boolean;
   hasSelectedOpportunity?: boolean;
   hasActivePlan?: boolean;
+  hasAnyBusinessPlan?: boolean;
+  assetsForActivePlanCount?: number;
+  totalAssetsCount?: number;
+}
+
+interface WorkflowCardMeta {
+  kind: WorkflowKind;
+  idleLabel: string;
+  rerunLabel: string;
+  runningLabel: string;
+  canRun: boolean;
+  completed: boolean;
+  isNext: boolean;
+  reason: string;
+  linkTo?: string;
+  linkLabel?: string;
 }
 
 export default function ChatPanel({
@@ -39,17 +66,119 @@ export default function ChatPanel({
   onRefreshLogs,
   activeWorkflow = null,
   onRunWorkflow,
-  hasSkills = false,
+  loadingWorkflowState = false,
+  profileReady = false,
+  profileBlockReason = null,
+  hasAnalysis = false,
   hasSelectedOpportunity = false,
   hasActivePlan = false,
+  hasAnyBusinessPlan = false,
+  assetsForActivePlanCount = 0,
+  totalAssetsCount = 0,
 }: ChatPanelProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const [rerunKind, setRerunKind] = useState<WorkflowKind | null>(null);
 
-  // Gulirkan daftar pesan (bukan halaman) ke pesan terbaru
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, typing]);
+
+  const step1Done = hasAnalysis;
+  const step2CanRun = step1Done && hasSelectedOpportunity;
+  const step2Done = hasActivePlan;
+  const step3CanRun = hasActivePlan;
+  const step3Done = assetsForActivePlanCount > 0;
+
+  const workflows: WorkflowCardMeta[] = [
+    {
+      kind: 'skill_opportunity',
+      idleLabel: '1. Analisis & Riset',
+      rerunLabel: '1. Jalankan Ulang Analisis',
+      runningLabel: 'Menganalisis…',
+      canRun: !loadingWorkflowState && profileReady,
+      completed: step1Done,
+      isNext: profileReady && !step1Done,
+      reason: loadingWorkflowState
+        ? 'Memeriksa status…'
+        : !profileReady
+          ? (profileBlockReason ?? 'Lengkapi & simpan Profil Skill dulu.')
+          : step1Done
+            ? 'Selesai. Klik untuk analisis ulang.'
+            : 'Siap dijalankan dari Profil Skill-mu.',
+      linkTo: !profileReady
+        ? paths.skillProfile
+        : step1Done
+          ? paths.opportunities
+          : undefined,
+      linkLabel: !profileReady
+        ? 'Lengkapi Profil Skill →'
+        : step1Done
+          ? 'Lihat Peluang →'
+          : undefined,
+    },
+    {
+      kind: 'business_plan',
+      idleLabel: '2. Rencana Bisnis',
+      rerunLabel: '2. Susun Ulang Rencana',
+      runningLabel: 'Menyusun Rencana…',
+      canRun: !loadingWorkflowState && step2CanRun,
+      completed: step2Done,
+      isNext: step2CanRun && !step2Done,
+      reason: loadingWorkflowState
+        ? 'Memeriksa status…'
+        : !step1Done
+          ? 'Selesaikan langkah 1 dulu.'
+          : !hasSelectedOpportunity
+            ? 'Pilih 1 peluang dulu di halaman Peluang.'
+            : step2Done
+              ? 'Selesai. Klik untuk menyusun ulang.'
+              : 'Siap dijalankan untuk peluang terpilih.',
+      linkTo:
+        step1Done && !hasSelectedOpportunity
+          ? paths.opportunities
+          : step2Done
+            ? paths.businessPlan
+            : undefined,
+      linkLabel:
+        step1Done && !hasSelectedOpportunity
+          ? 'Buka Peluang →'
+          : step2Done
+            ? 'Lihat Rencana Bisnis →'
+            : undefined,
+    },
+    {
+      kind: 'asset_generation',
+      idleLabel: '3. Buat Draf Aset',
+      rerunLabel: '3. Buat Ulang Draf Aset',
+      runningLabel: 'Membuat Aset…',
+      canRun: !loadingWorkflowState && step3CanRun,
+      completed: step3Done,
+      isNext: step3CanRun && !step3Done,
+      reason: loadingWorkflowState
+        ? 'Memeriksa status…'
+        : !step3CanRun
+          ? hasAnyBusinessPlan
+            ? 'Buat rencana bisnis untuk peluang terpilih dulu.'
+            : 'Jalankan langkah 2 (Rencana Bisnis) dulu.'
+          : step3Done
+            ? 'Draf siap. Klik untuk membuat ulang.'
+            : totalAssetsCount > 0
+              ? 'Aset lama beda rencana. Siap buat baru.'
+              : 'Siap membuat 3 draf aset bisnis.',
+      linkTo: step3Done ? paths.assetPreview : undefined,
+      linkLabel: step3Done ? 'Pratinjau Aset →' : undefined,
+    },
+  ];
+
+  const handleWorkflowClick = (item: WorkflowCardMeta) => {
+    if (!onRunWorkflow || typing || !item.canRun) return;
+    if (item.completed) {
+      setRerunKind(item.kind);
+      return;
+    }
+    onRunWorkflow(item.kind);
+  };
 
   return (
     <section
@@ -58,35 +187,87 @@ export default function ChatPanel({
       aria-label="Percakapan dengan agen"
     >
       {onRunWorkflow && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-slate-900 bg-[#FAF6EE] p-3">
-          <span className="mr-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
-            Alur Kerja:
-          </span>
-          <Button
-            size="sm"
-            variant="primary"
-            loading={activeWorkflow === 'skill_opportunity'}
-            disabled={typing || !hasSkills}
-            onClick={() => onRunWorkflow('skill_opportunity')}
-          >
-            1. Analisis &amp; Riset
-          </Button>
-          <Button
-            size="sm"
-            loading={activeWorkflow === 'business_plan'}
-            disabled={typing || !hasSelectedOpportunity}
-            onClick={() => onRunWorkflow('business_plan')}
-          >
-            2. Rencana Bisnis
-          </Button>
-          <Button
-            size="sm"
-            loading={activeWorkflow === 'asset_generation'}
-            disabled={typing || !hasActivePlan}
-            onClick={() => onRunWorkflow('asset_generation')}
-          >
-            3. Buat Draf Aset
-          </Button>
+        <div className="space-y-2.5 rounded-xl border-2 border-slate-900 bg-[#FAF6EE] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">
+              Alur Kerja Agen
+            </span>
+            <span className="text-[11px] font-semibold text-slate-600">
+              Status diambil langsung dari data server
+            </span>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {workflows.map((item) => {
+              const isRunning = activeWorkflow === item.kind;
+              const disabled = typing || !item.canRun;
+              const reasonId = `wf-reason-${item.kind}`;
+              const label = isRunning
+                ? item.runningLabel
+                : item.completed
+                  ? item.rerunLabel
+                  : item.idleLabel;
+
+              const buttonTone = isRunning
+                ? 'bg-[#0A84FF] text-white shadow-[2px_2px_0px_#0f172a]'
+                : !item.canRun
+                  ? 'bg-slate-200 text-slate-600 shadow-none'
+                  : item.completed
+                    ? 'bg-emerald-100 text-emerald-950 shadow-[2px_2px_0px_#0f172a] hover:bg-emerald-200'
+                    : item.isNext
+                      ? 'bg-[#FFD600] text-slate-950 shadow-[2px_2px_0px_#0f172a] hover:bg-yellow-400'
+                      : 'bg-white text-slate-950 shadow-[2px_2px_0px_#0f172a] hover:bg-[#FFF7CC]';
+
+              return (
+                <div
+                  key={item.kind}
+                  className="flex flex-col rounded-lg border-2 border-slate-900 bg-white p-2.5"
+                >
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-describedby={reasonId}
+                    onClick={() => handleWorkflowClick(item)}
+                    className={cn(
+                      'inline-flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-slate-900 px-2.5 py-2 text-xs font-extrabold transition-colors',
+                      disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+                      buttonTone,
+                    )}
+                  >
+                    {isRunning ? (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                      />
+                    ) : !item.canRun ? (
+                      <Icon name="lock" className="h-3.5 w-3.5 shrink-0" />
+                    ) : item.completed ? (
+                      <Icon name="check" className="h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <Icon name="sparkle" className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">{label}</span>
+                  </button>
+
+                  <p
+                    id={reasonId}
+                    className="mt-2 text-[11px] leading-snug text-slate-700"
+                  >
+                    {item.reason}
+                  </p>
+
+                  {item.linkTo && item.linkLabel && (
+                    <Link
+                      to={item.linkTo}
+                      className="mt-1.5 text-[11px] font-extrabold text-[#0A5EC2] underline underline-offset-2 hover:text-slate-950"
+                    >
+                      {item.linkLabel}
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -113,6 +294,20 @@ export default function ChatPanel({
         onRefreshLogs={onRefreshLogs}
       />
       <ChatInput disabled={typing} prompts={QUICK_PROMPTS} onSend={onSend} />
+
+      {rerunKind && onRunWorkflow && (
+        <WorkflowRerunModal
+          key={rerunKind}
+          kind={rerunKind}
+          busy={activeWorkflow !== null}
+          onClose={() => setRerunKind(null)}
+          onConfirm={(note) => {
+            const target = rerunKind;
+            setRerunKind(null);
+            onRunWorkflow(target, note);
+          }}
+        />
+      )}
     </section>
   );
 }

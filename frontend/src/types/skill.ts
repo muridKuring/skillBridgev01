@@ -2,16 +2,6 @@
 export type SkillLevel = 'Pemula' | 'Menengah' | 'Mahir';
 export type Confidence = 'Rendah' | 'Sedang' | 'Tinggi';
 
-/** @deprecated Sementara untuk kompatibilitas modul mock Tahap 3B–5 sebelum migrasi selesai. */
-export interface SkillProfile {
-  skills: string[];
-  level: SkillLevel;
-  projects: string;
-  interest: string;
-  hoursPerWeek: number;
-  incomeTarget: number;
-}
-
 /* Enum asli sesuai validator & skema PostgreSQL backend. */
 export type ProficiencyLevel = 'beginner' | 'intermediate' | 'advanced';
 export type InterestLevel = 'low' | 'medium' | 'high';
@@ -95,10 +85,6 @@ export interface SkillAnalysis {
   reason: string;
   reasons: string[];
   createdAt?: string;
-  /** @deprecated Sementara untuk kompatibilitas data/service mock Tahap 3B–5. */
-  version?: number;
-  /** @deprecated Sementara untuk kompatibilitas data/service mock Tahap 3B–5. */
-  saved?: boolean;
 }
 
 export interface SkillProjectErrors {

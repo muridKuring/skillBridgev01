@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import { createPdfService } from './pdfService.js';
-import { createStorageService } from './storageService.js';
+import { buildExportFilename, createStorageService } from './storageService.js';
 import { createPlanService } from './planService.js';
 import { createEmailService } from './emailService.js';
 import { 
@@ -260,6 +260,12 @@ export function createExecutionService({
                 contentType = 'text/html; charset=utf-8';
             }
 
+            const downloadFilename = buildExportFilename({
+                format: extension,
+                assetType: asset.asset_type,
+                versionNumber: asset.version_number ?? 1,
+            });
+
             const uploadResult = await storageSvc.uploadPrivateExport({
                 userId: user.id,
                 assetId: asset.id,
@@ -267,6 +273,7 @@ export function createExecutionService({
                 fileBuffer,
                 extension,
                 contentType,
+                downloadFilename,
             });
 
             const nextAssetStatus =
@@ -324,6 +331,7 @@ export function createExecutionService({
                 asset: updatedAsset,
                 download: {
                     format: extension,
+                    filename: uploadResult.filename ?? downloadFilename,
                     bucket: uploadResult.bucket,
                     storage_path: uploadResult.path,
                     signed_url: uploadResult.signedUrl,

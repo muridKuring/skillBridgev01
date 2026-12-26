@@ -1,7 +1,13 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/useAuth";
+import { paths } from "../../routes/paths";
 import { ArrowRight } from "./icons";
 
 export default function CallToAction() {
+    const { user, loading } = useAuth();
+    const ctaTo = user ? paths.dashboard : "/daftar";
+    const ctaLabel = user ? "Buka Beranda" : "Daftar";
+
     return (
         <section className="section container" aria-labelledby="cta-judul">
             <div className="cta-box">
@@ -13,10 +19,21 @@ export default function CallToAction() {
                         </h2>
                         <p className="cta-text">Susun layanan yang siap ditawarkan, dengan panduan dari SkillBridge.</p>
                     </div>
-                    <Link to="/daftar" className="btn btn-cream">
-                        Daftar
-                        <ArrowRight size={28} />
-                    </Link>
+                    {loading ? (
+                        <span
+                            className="btn btn-cream"
+                            role="status"
+                            aria-busy="true"
+                            style={{ opacity: 0.75, pointerEvents: "none" }}
+                        >
+                            Memuat...
+                        </span>
+                    ) : (
+                        <Link to={ctaTo} className="btn btn-cream">
+                            {ctaLabel}
+                            <ArrowRight size={28} />
+                        </Link>
+                    )}
                 </div>
                 <div className="cta-foot eyebrow">SKILL / RISET / APPROVAL</div>
             </div>

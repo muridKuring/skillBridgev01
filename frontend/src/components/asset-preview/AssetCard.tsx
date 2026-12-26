@@ -8,7 +8,7 @@ import {
 import { assetService } from '../../services/assetService';
 import {
     isAssetEditLocked,
-    isAssetSubmitLocked,
+    canCreateAssetRevision,
     type AssetApprovalActionType,
     type AssetStatus,
     type BusinessAssetDTO,
@@ -94,7 +94,7 @@ export default function AssetCard({
     onOpenPitchSubmit,
 }: AssetCardProps) {
     const editLocked = isAssetEditLocked(asset.status);
-    const submitLocked = isAssetSubmitLocked(asset.status);
+    const allowRevision = canCreateAssetRevision(asset.status);
     const isPortfolio = asset.asset_type === 'portfolio_html';
     const isProposal = asset.asset_type === 'proposal_pdf';
     const isPublishedPortfolio = isPortfolio && asset.status === 'published';
@@ -248,12 +248,11 @@ export default function AssetCard({
                 {(asset.status === 'revision_requested' ||
                     asset.status === 'rejected') && (
                     <p className="rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-3 py-2 text-xs font-bold text-slate-900">
-                        Kamu bisa mengedit versi ini (status kembali ke Draf saat disimpan)
-                        atau membuat versi revisi baru (v{asset.version_number + 1}).
+                        Kamu bisa mengedit versi ini langsung (status kembali ke Draf saat disimpan).
                     </p>
                 )}
 
-                {submitLocked ? (
+                {allowRevision ? (
                     <Button
                         variant="primary"
                         loading={revising}
@@ -326,16 +325,6 @@ export default function AssetCard({
                                     </Button>
                                 )}
                             </div>
-                        )}
-
-                        {editLocked && (
-                            <Button
-                                loading={revising}
-                                disabled={revising || cardBusySubmitting}
-                                onClick={() => onRequestRevision(asset)}
-                            >
-                                Buat Versi Revisi Baru (v{asset.version_number + 1})
-                            </Button>
                         )}
                     </div>
                 )}

@@ -2,7 +2,11 @@ import {
     ASSET_TYPE_LABELS,
     WORKFLOW_ITEM_STATUS_LABELS,
 } from '../../constants/labels';
-import type { AssetVersionDTO, BusinessAssetDTO } from '../../types/asset';
+import {
+    canCreateAssetRevision,
+    type AssetVersionDTO,
+    type BusinessAssetDTO,
+} from '../../types/asset';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
 
@@ -49,13 +53,15 @@ export default function AssetVersionModal({
             onClose={onClose}
             footer={
                 <>
-                    <Button
-                        loading={revising}
-                        disabled={revising}
-                        onClick={() => onRequestRevision(asset)}
-                    >
-                        Buat Versi Revisi Baru (v{asset.version_number + 1})
-                    </Button>
+                    {canCreateAssetRevision(asset.status) && (
+                        <Button
+                            loading={revising}
+                            disabled={revising}
+                            onClick={() => onRequestRevision(asset)}
+                        >
+                            Buat Versi Revisi Baru (v{asset.version_number + 1})
+                        </Button>
+                    )}
                     <Button variant="primary" onClick={onClose}>
                         Tutup
                     </Button>

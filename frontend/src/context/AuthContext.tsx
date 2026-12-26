@@ -13,8 +13,18 @@ import {
   type RegisterResult,
   type UserProfile,
 } from './AuthStateContext';
+import { agentService } from '../services/agentService';
 
 const LEGACY_DEMO_STORAGE_KEY = 'sb_demo_user';
+
+function clearLocalSessionData() {
+  try {
+    localStorage.removeItem(LEGACY_DEMO_STORAGE_KEY);
+  } catch {
+    // abaikan bila storage tidak tersedia
+  }
+  agentService.clearAllChats();
+}
 
 function mapToUserProfile(session: Session, backendUser: BackendUser): UserProfile {
   const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
@@ -74,9 +84,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (currentSeq !== syncSeqRef.current) return null;
 
         if (err instanceof ApiError && err.status === 401) {
+          clearLocalSessionData();
           await authService.logout().catch(() => {});
           setUser(null);
         } else if (options.throwOnError) {
+          clearLocalSessionData();
           await authService.logout().catch(() => {});
           setUser(null);
         } else {
@@ -123,6 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (!session) {
         syncSeqRef.current += 1;
+        clearLocalSessionData();
         setUser(null);
         setLoading(false);
         return;
@@ -192,11 +205,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     syncSeqRef.current += 1;
-    try {
-      localStorage.removeItem(LEGACY_DEMO_STORAGE_KEY);
-    } catch {
-      /* abaikan */
-    }
+    clearLocalSessionData();
     setUser(null);
     await authService.logout().catch(() => {});
   };

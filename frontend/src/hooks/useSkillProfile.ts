@@ -7,6 +7,7 @@ import {
   mapProfileToDraft,
   serializeSkillDraft,
   skillService,
+  summarizeProfileBlockReason,
   validateProfile,
 } from '../services/skillService';
 import type {
@@ -16,13 +17,6 @@ import type {
   SkillProfileRecord,
   UserSkillRecord,
 } from '../types/skill';
-
-const WORKFLOW_PROGRESS_STEPS = [
-  'AI Agent sedang membaca Profil Skill Anda…',
-  'Menganalisis kekuatan, irisan keahlian, dan area pengembangan…',
-  'Meriset kebutuhan pasar dan peluang layanan di Indonesia…',
-  'Menyusun 3–5 ide peluang layanan beserta asumsi dan tingkat keyakinan…',
-] as const;
 
 export function useSkillProfile() {
   const [loading, setLoading] = useState(true);
@@ -38,10 +32,7 @@ export function useSkillProfile() {
   const [opportunitiesCount, setOpportunitiesCount] = useState(0);
 
   const [saving, setSaving] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [progressText, setProgressText] = useState('');
   const [showErrors, setShowErrors] = useState(false);
-  const [goalNote, setGoalNote] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -73,17 +64,6 @@ export function useSkillProfile() {
     };
   }, [attempt]);
 
-  useEffect(() => {
-    if (!analyzing) return;
-    let index = 0;
-    const timer = window.setInterval(() => {
-      index = Math.min(index + 1, WORKFLOW_PROGRESS_STEPS.length - 1);
-      setProgressText(WORKFLOW_PROGRESS_STEPS[index]);
-    }, 5500);
-
-    return () => window.clearInterval(timer);
-  }, [analyzing]);
-
   const update = useCallback((patch: Partial<SkillProfileDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
   }, []);
@@ -100,6 +80,9 @@ export function useSkillProfile() {
   const stale =
     Boolean(analysis) &&
     (dirty || isAnalysisStale(profileRecord, savedSkills, analysis));
+
+  const savedBlockReason = summarizeProfileBlockReason(profileRecord, savedDraft);
+  const profileReady = savedBlockReason === null;
 
   const persistCurrentDraft = async () => {
     const syncCallback = (localKey: string, serverSkill: UserSkillRecord) => {
@@ -160,67 +143,21 @@ export function useSkillProfile() {
     }
   };
 
-  const runAnalysis = async (): Promise<ActionResult> => {
-    setShowErrors(true);
-    if (hasErrors) {
-      return { ok: false, message: 'Periksa kembali bagian yang ditandai merah.' };
-    }
-
-    setAnalyzing(true);
-    setProgressText('Menyimpan Profil Skill dan daftar keahlian Anda…');
-    try {
-      const savedSnapshot = await persistCurrentDraft();
-      setShowErrors(false);
-
-      setProgressText(WORKFLOW_PROGRESS_STEPS[0]);
-      const result = await skillService.runWorkflow1(savedSnapshot, goalNote);
-
-      if (result.analysis) {
-        setAnalysis(result.analysis);
-      }
-      setOpportunitiesCount(result.opportunitiesCount);
-      setGoalNote('');
-
-      return {
-        ok: true,
-        message:
-          result.opportunitiesCount > 0
-            ? `Analisis selesai! ${result.opportunitiesCount} peluang layanan baru siap ditinjau.`
-            : 'Analisis Skill selesai dan sudah tersimpan.',
-      };
-    } catch (err: unknown) {
-      await refreshSavedSnapshotSilently();
-      return {
-        ok: false,
-        message:
-          err instanceof ApiError
-            ? err.message
-            : 'Analisis Skill gagal dijalankan. Silakan coba beberapa saat lagi.',
-      };
-    } finally {
-      setAnalyzing(false);
-      setProgressText('');
-    }
-  };
-
   return {
     loading,
     loadError,
     reload,
     draft,
     update,
-    goalNote,
-    setGoalNote,
     errors: showErrors ? errors : {},
     completeness: getCompleteness(draft),
     dirty,
     stale,
+    profileReady,
+    profileBlockReason: savedBlockReason,
     analysis,
     opportunitiesCount,
-    analyzing,
-    progressText,
     saving,
     saveProfile,
-    runAnalysis,
   };
 }

@@ -23,6 +23,7 @@ export interface ExecuteActionResult extends ActionResult {
     url: string;
     format: 'pdf' | 'html';
     title: string;
+    filename?: string;
   };
   publishedUrl?: string | null;
 }

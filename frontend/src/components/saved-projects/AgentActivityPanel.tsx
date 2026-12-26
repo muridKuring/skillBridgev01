@@ -6,6 +6,7 @@ import type { ActivityLogRecord } from '../../types/agent';
 import { formatStamp } from '../../utils/formatDate';
 import { Icon, type IconName } from '../ui/Icons';
 import { CARD, riseStyle } from '../ui/Styles';
+import { formatActivityError } from '../../utils/formatActivityError';
 
 type ActivityFilter = 'all' | 'success' | 'active' | 'failed';
 type ActivityTone = 'running' | 'retry' | 'success' | 'failed' | 'neutral';
@@ -75,12 +76,13 @@ function extractSummaryText(value: unknown): string | null {
 
 function getDescription(log: ActivityLogRecord): string {
     const tone = getActivityTone(log.status);
-    if (tone === 'failed' && log.error_detail?.trim()) {
-        return log.error_detail.trim();
+    const cleanError = formatActivityError(log.error_detail);
+    if (tone === 'failed' && cleanError) {
+        return cleanError;
     }
     const fromOutput = extractSummaryText(log.output_summary);
     if (fromOutput) return fromOutput;
-    if (log.error_detail?.trim()) return log.error_detail.trim();
+    if (cleanError) return cleanError;
     if (tone === 'retry') return 'Agen sedang mencoba ulang langkah ini.';
     if (tone === 'running') return 'Langkah sedang dijalankan oleh server.';
     return 'Aktivitas agen tercatat.';

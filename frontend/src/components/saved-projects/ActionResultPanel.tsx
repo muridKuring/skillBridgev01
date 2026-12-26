@@ -13,6 +13,13 @@ import type { ExternalActionDTO } from '../../types/approval';
 import { formatStamp } from '../../utils/formatDate';
 import Button from '../ui/Button';
 import { CARD, riseStyle } from '../ui/Styles';
+import { triggerFileDownload } from '../../utils/triggerFileDownload';
+
+export interface AssetDownloadTarget {
+  url: string;
+  filename?: string;
+  format?: 'pdf' | 'html';
+}
 
 interface ActionResultPanelProps {
   actions: ExternalActionDTO[];
@@ -20,7 +27,7 @@ interface ActionResultPanelProps {
   error?: string | null;
   onRetry?: () => void;
   /** Callback opsional untuk mengambil Signed URL segar dari backend (bucket privat). */
-  onDownloadAsset?: (assetId: string) => Promise<string>;
+  onDownloadAsset?: (assetId: string) => Promise<AssetDownloadTarget>;
 }
 
 const ACTION_TYPE_LABELS: Record<string, string> = {
@@ -49,7 +56,10 @@ export default function ActionResultPanel({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadFeedback, setDownloadFeedback] = useState<
-    Record<string, { url?: string; error?: string }>
+    Record<
+      string,
+      { url?: string; filename?: string; format?: 'pdf' | 'html'; error?: string }
+    >
   >({});
 
   // Jadwalkan satu timer ke baris pending paling cepat mendekati ambang 3 menit (tanpa loop).
@@ -82,15 +92,18 @@ export default function ActionResultPanel({
     setDownloadFeedback((prev) => ({ ...prev, [action.id]: {} }));
 
     try {
-      const signedUrl = await onDownloadAsset(action.business_asset_id);
-      if (!isSafeOpenableUrl(signedUrl)) {
+      const target = await onDownloadAsset(action.business_asset_id);
+      if (!triggerFileDownload(target.url, target.filename)) {
         throw new Error('Tautan unduhan yang diterima tidak valid.');
       }
       setDownloadFeedback((prev) => ({
         ...prev,
-        [action.id]: { url: signedUrl },
+        [action.id]: {
+          url: target.url,
+          filename: target.filename,
+          format: target.format,
+        },
       }));
-      window.open(signedUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
       const message =
         err instanceof Error && err.message.trim()
@@ -324,14 +337,20 @@ export default function ActionResultPanel({
 
                   {feedback?.url && (
                     <p className="mt-2 text-[11px] text-emerald-900">
-                      Tautan unduhan segar siap (berlaku sementara):{' '}
+                      Unduhan{' '}
+                      <span className="font-mono font-bold">
+                        {feedback.filename ??
+                          feedback.format?.toUpperCase() ??
+                          'berkas'}
+                      </span>{' '}
+                      dimulai. Bila belum otomatis tersimpan:{' '}
                       <a
                         href={feedback.url}
-                        target="_blank"
+                        download={feedback.filename ?? ''}
                         rel="noopener noreferrer"
                         className="font-extrabold underline"
                       >
-                        Buka berkas ↗
+                        Unduh ulang
                       </a>
                     </p>
                   )}

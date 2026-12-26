@@ -28,6 +28,7 @@ import Button from '../ui/Button';
 import Card from '../ui/Card';
 import Input from '../ui/Input';
 import ProgressBar from '../ui/ProgressBar';
+import { paths } from '../../routes/paths';
 
 const INCOME_PRESETS = [500_000, 1_000_000, 1_500_000, 3_000_000, 5_000_000];
 const PROFICIENCY_OPTIONS: ProficiencyLevel[] = [
@@ -44,33 +45,36 @@ const FIELD_INPUT_CLASS =
 
 interface SkillProfileFormProps {
   draft: SkillProfileDraft;
-  goalNote: string;
   errors: ProfileErrors;
   completeness: { percent: number; missing: string[] };
   dirty: boolean;
-  analyzing: boolean;
   saving: boolean;
+  hasAnalysis: boolean;
+  profileReady: boolean;
+  profileBlockReason: string | null;
   onChange: (patch: Partial<SkillProfileDraft>) => void;
-  onGoalNoteChange: (value: string) => void;
-  onAnalyze: () => void;
   onSave: () => void;
 }
 
 export default function SkillProfileForm({
   draft,
-  goalNote,
   errors,
   completeness,
   dirty,
-  analyzing,
   saving,
+  hasAnalysis,
+  profileReady,
+  profileBlockReason,
   onChange,
-  onGoalNoteChange,
-  onAnalyze,
   onSave,
 }: SkillProfileFormProps) {
-  const isBusy = saving || analyzing;
+  const isBusy = saving;
   const complete = completeness.percent === 100;
+  const workspaceCtaLabel = hasAnalysis
+    ? 'Lihat / Jalankan Ulang di Ruang Kerja AI →'
+    : profileReady
+      ? 'Jalankan Analisis di Ruang Kerja AI →'
+      : 'Ke Ruang Kerja AI →';
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -142,7 +146,7 @@ export default function SkillProfileForm({
           />
           <p className="mt-1.5 text-xs text-slate-600" aria-live="polite">
             {complete
-              ? 'Profil lengkap. Siap dianalisis oleh AI Agent.'
+              ? 'Profil lengkap. Simpan perubahan lalu jalankan analisis di Ruang Kerja AI.'
               : `Lengkapi: ${completeness.missing.join(', ')}.`}
           </p>
         </div>
@@ -603,60 +607,45 @@ export default function SkillProfileForm({
           )}
         </section>
 
-        {/* Catatan Opsional Khusus Saat Menjalankan Workflow 1 */}
-        <div className="border-t-2 border-slate-900 pt-4">
-          <div className="mb-1.5 flex items-center justify-between">
-            <label
-              htmlFor="sp-goal-note"
-              className="text-xs font-bold text-slate-900"
-            >
-              Catatan Tambahan untuk Analisis Agen (Opsional)
-            </label>
-            <span className="text-[11px] font-bold text-slate-500">
-              {goalNote.trim().length}/500
-            </span>
-          </div>
-          <input
-            id="sp-goal-note"
-            type="text"
-            maxLength={500}
-            disabled={isBusy}
-            value={goalNote}
-            onChange={(e) => onGoalNoteChange(e.target.value)}
-            placeholder="Contoh: Fokuskan riset peluang pada UMKM kuliner atau jasa lokal sekitar."
-            className={cn(
-              TEXTAREA_CLASS,
-              'py-2',
-            )}
-          />
-        </div>
-
         {/* Tombol Aksi */}
-        <div className="flex flex-col gap-3 border-t-2 border-slate-900 pt-4 sm:flex-row sm:items-center">
-          <Button
-            type="button"
-            variant="primary"
-            onClick={onAnalyze}
-            loading={analyzing}
-            disabled={saving}
-            className="w-full sm:w-auto"
-          >
-            {analyzing ? 'Menganalisis…' : 'Analisis Skill →'}
-          </Button>
-          <Button
-            type="submit"
-            loading={saving}
-            disabled={analyzing || !dirty}
-            className="w-full sm:w-auto"
-          >
-            {dirty ? 'Simpan Profil' : 'Tersimpan ✓'}
-          </Button>
-          <p
-            className="text-xs font-bold text-slate-600 sm:ml-auto"
-            aria-live="polite"
-          >
-            {dirty ? '● Perubahan belum disimpan' : ''}
-          </p>
+        <div className="space-y-3 border-t-2 border-slate-900 pt-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Button
+              type="submit"
+              variant={dirty ? 'primary' : 'secondary'}
+              loading={saving}
+              disabled={!dirty}
+              className="w-full sm:w-auto"
+            >
+              {dirty ? 'Simpan Profil' : 'Tersimpan ✓'}
+            </Button>
+            <Button
+              to={paths.aiWorkspace}
+              variant={dirty ? 'secondary' : 'primary'}
+              className="w-full sm:w-auto"
+            >
+              {workspaceCtaLabel}
+            </Button>
+            <p
+              className="text-xs font-bold text-slate-600 sm:ml-auto"
+              aria-live="polite"
+            >
+              {dirty ? '● Perubahan belum disimpan' : ''}
+            </p>
+          </div>
+          {dirty ? (
+            <p className="text-xs font-semibold text-amber-800">
+              Simpan perubahan dulu agar analisis di Ruang Kerja AI membaca data
+              profil terbaru.
+            </p>
+          ) : (
+            !profileReady &&
+            profileBlockReason && (
+              <p className="text-xs font-semibold text-slate-700">
+                {profileBlockReason}
+              </p>
+            )
+          )}
         </div>
       </form>
     </Card>

@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { paths } from '../../routes/paths';
 import type { SkillAnalysis } from '../../types/skill';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
@@ -9,9 +11,8 @@ import ConfidenceBadge from './ConfidenceBadge';
 interface SkillAnalysisCardProps {
   analysis: SkillAnalysis | null;
   opportunitiesCount: number;
-  analyzing: boolean;
-  progressText: string;
   stale: boolean;
+  profileReady: boolean;
   onWhy: () => void;
 }
 
@@ -23,30 +24,6 @@ function formatDateId(iso?: string): string | null {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
-}
-
-function AnalyzingState({ progressText }: { progressText: string }) {
-  return (
-    <div role="status" aria-busy="true" className="space-y-4">
-      <div className="rounded-lg border-2 border-slate-900 bg-white p-3">
-        <p className="text-sm font-extrabold text-slate-950">
-          {progressText || 'Agen sedang membaca profil Anda…'}
-        </p>
-        <p className="mt-1 text-xs text-slate-700">
-          Proses ini memanggil AI dan riset pasar langsung (biasanya 15–60 detik). Mohon jangan menutup halaman ini.
-        </p>
-      </div>
-      {[75, 92, 60, 82].map((w) => (
-        <div key={w} className="space-y-2">
-          <div className="h-3 w-28 animate-pulse rounded bg-slate-900/15" />
-          <div
-            className="h-4 animate-pulse rounded bg-slate-900/15"
-            style={{ width: `${w}%` }}
-          />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function ListRow({ label, items }: { label: string; items: string[] }) {
@@ -71,9 +48,8 @@ function ListRow({ label, items }: { label: string; items: string[] }) {
 export default function SkillAnalysisCard({
   analysis,
   opportunitiesCount,
-  analyzing,
-  progressText,
   stale,
+  profileReady,
   onWhy,
 }: SkillAnalysisCardProps) {
   const savedTime = formatDateId(analysis?.createdAt);
@@ -83,19 +59,27 @@ export default function SkillAnalysisCard({
       title="Analisis Skill"
       tone="yellow"
       index={1}
-      badge={
-        analysis && !analyzing ? (
-          <Badge>Tersimpan</Badge>
-        ) : undefined
-      }
+      badge={analysis ? <Badge>Tersimpan</Badge> : undefined}
     >
-      {analyzing ? (
-        <AnalyzingState progressText={progressText} />
-      ) : !analysis ? (
+      {!analysis ? (
         <EmptyState
           icon={<Icon name="sparkle" className="h-6 w-6 text-slate-950" />}
           title="Belum ada analisis"
-          description="Lengkapi profil di samping, lalu klik “Analisis Skill →” agar agen membaca kekuatan Anda dan meriset peluang pasar."
+          description={
+            profileReady
+              ? 'Profil sudah tersimpan dan siap. Jalankan Analisis & Riset dari Ruang Kerja AI agar agen membaca kekuatan Anda dan meriset peluang pasar.'
+              : 'Lengkapi & simpan profil di samping terlebih dahulu, lalu jalankan analisis dari Ruang Kerja AI.'
+          }
+          action={
+            <Button
+              to={paths.aiWorkspace}
+              variant={profileReady ? 'primary' : 'secondary'}
+            >
+              {profileReady
+                ? 'Analisis di Ruang Kerja AI →'
+                : 'Buka Ruang Kerja AI →'}
+            </Button>
+          }
         />
       ) : (
         <>
@@ -104,7 +88,14 @@ export default function SkillAnalysisCard({
               role="status"
               className="mb-4 rounded-lg border-2 border-slate-900 bg-[#FFF7CC] px-3 py-2 text-xs font-bold text-slate-900"
             >
-              Profil berubah sejak analisis ini dibuat. Jalankan Analisis Skill lagi agar hasil dan peluang tetap selaras.
+              Profil berubah sejak analisis ini dibuat.{' '}
+              <Link
+                to={paths.aiWorkspace}
+                className="underline underline-offset-4 hover:text-[#0A84FF]"
+              >
+                Jalankan ulang di Ruang Kerja AI
+              </Link>{' '}
+              agar hasil dan peluang tetap selaras.
             </p>
           )}
 
@@ -136,7 +127,7 @@ export default function SkillAnalysisCard({
             <Button type="button" onClick={onWhy}>
               Kenapa?
             </Button>
-            <Button variant="info" to="/opportunities">
+            <Button variant="info" to={paths.opportunities}>
               Lanjut ke Peluang →
             </Button>
           </div>

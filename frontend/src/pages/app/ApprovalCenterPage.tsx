@@ -19,6 +19,7 @@ import type {
   SendPitchOverrides,
 } from '../../types/approval';
 import type { ActionResult } from '../../types/skill';
+import { triggerFileDownload } from '../../utils/triggerFileDownload';
 
 interface ToastState {
   id: number;
@@ -43,6 +44,7 @@ interface DownloadBannerState {
   url: string;
   format: 'pdf' | 'html';
   title: string;
+  filename?: string;
 }
 
 function Skeleton() {
@@ -93,14 +95,20 @@ export default function ApprovalCenterPage() {
   );
   const closeToast = useCallback(() => setToast(null), []);
 
-  const openFreshDownload = useCallback(
-    (download: DownloadBannerState) => {
-      const opened = window.open(download.url, '_blank', 'noopener,noreferrer');
-      if (!opened) {
-        setDownloadBanner(download);
-      } else {
+  const startFileDownload = useCallback(
+    (download: DownloadBannerState): boolean => {
+      const triggered = triggerFileDownload(download.url, download.filename);
+      if (!triggered) {
         setDownloadBanner(null);
+        setToast({
+          id: Date.now(),
+          tone: 'error',
+          message: 'Tautan unduhan dari server tidak valid.',
+        });
+        return false;
       }
+      setDownloadBanner(download);
+      return true;
     },
     [],
   );
@@ -123,9 +131,11 @@ export default function ApprovalCenterPage() {
     overrides?: SendPitchOverrides,
   ) => {
     const result = await ap.execute(item, overrides);
-    notify(result);
     if (result.download) {
-      openFreshDownload(result.download);
+      const started = startFileDownload(result.download);
+      if (started) notify(result);
+    } else {
+      notify(result);
     }
     setConfirm(null);
   };
@@ -136,9 +146,11 @@ export default function ApprovalCenterPage() {
     fallbackFormat: 'pdf' | 'html',
   ) => {
     const result = await ap.downloadExport(assetId, title, fallbackFormat);
-    notify(result);
     if (result.download) {
-      openFreshDownload(result.download);
+      const started = startFileDownload(result.download);
+      if (started) notify(result);
+    } else {
+      notify(result);
     }
   };
 
@@ -328,18 +340,23 @@ export default function ApprovalCenterPage() {
               className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-slate-900 bg-white p-4 shadow-[3px_3px_0px_#0f172a]"
             >
               <p className="text-sm font-bold text-slate-950">
-                Browser menahan tab baru. Klik tautan untuk membuka{' '}
-                {downloadBanner.format.toUpperCase()} ({downloadBanner.title}):
+                Unduhan{' '}
+                <span className="font-mono">
+                  {downloadBanner.filename ??
+                    `${downloadBanner.format.toUpperCase()} (${downloadBanner.title})`}
+                </span>{' '}
+                telah dimulai. Jika berkas belum otomatis tersimpan, gunakan
+                tautan di samping.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <a
                   href={downloadBanner.url}
-                  target="_blank"
+                  download={downloadBanner.filename ?? ''}
                   rel="noopener noreferrer"
                   onClick={() => setDownloadBanner(null)}
                   className="inline-flex items-center justify-center rounded-xl border-2 border-slate-900 bg-[#0A84FF] px-4 py-2 text-xs font-extrabold text-white shadow-[2px_2px_0px_#0f172a]"
                 >
-                  Buka {downloadBanner.format.toUpperCase()} ↗
+                  Unduh {downloadBanner.format.toUpperCase()}
                 </a>
                 <Button onClick={() => setDownloadBanner(null)}>Tutup</Button>
               </div>

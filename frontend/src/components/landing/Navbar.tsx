@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/useAuth";
+import { paths } from "../../routes/paths";
 import { LogoMark } from "./icons";
 
 const links = [
@@ -12,11 +14,15 @@ const links = [
 type SectionId = (typeof links)[number]["id"];
 
 export default function Navbar() {
+    const { user, loading } = useAuth();
     const [active, setActive] = useState<SectionId>("beranda");
     const [open, setOpen] = useState(false);
     const locked = useRef(false);
     const lockTimer = useRef<number | undefined>(undefined);
     const wrapRef = useRef<HTMLDivElement>(null);
+
+    const ctaTo = user ? paths.dashboard : "/daftar";
+    const ctaLabel = user ? "Buka Beranda" : "Daftar";
 
     // Menandai bagian yang sedang dilihat saat halaman di-scroll.
     useEffect(() => {
@@ -112,9 +118,20 @@ export default function Navbar() {
                     </ul>
                 </nav>
 
-                <Link to="/daftar" className="nav-cta">
-                    Daftar
-                </Link>
+                {loading ? (
+                    <span
+                        className="nav-cta"
+                        role="status"
+                        aria-busy="true"
+                        style={{ opacity: 0.75, pointerEvents: "none" }}
+                    >
+                        Memuat...
+                    </span>
+                ) : (
+                    <Link to={ctaTo} className="nav-cta">
+                        {ctaLabel}
+                    </Link>
+                )}
 
                 <button
                     type="button"
@@ -141,9 +158,24 @@ export default function Navbar() {
                             {link.label}
                         </a>
                     ))}
-                    <Link to="/daftar" className="nav-menu-cta">
-                        Daftar
-                    </Link>
+                    {loading ? (
+                        <span
+                            className="nav-menu-cta"
+                            role="status"
+                            aria-busy="true"
+                            style={{ opacity: 0.75, pointerEvents: "none" }}
+                        >
+                            Memuat...
+                        </span>
+                    ) : (
+                        <Link
+                            to={ctaTo}
+                            className="nav-menu-cta"
+                            onClick={() => setOpen(false)}
+                        >
+                            {ctaLabel}
+                        </Link>
+                    )}
                 </div>
             </div>
         </header>

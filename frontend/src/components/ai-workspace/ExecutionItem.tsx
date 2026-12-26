@@ -4,6 +4,7 @@ import type { ExecutionStep, StepStatus } from '../../types/agent';
 import { cn } from '../../utils/cn';
 import Badge, { type BadgeTone } from '../ui/Badge';
 import Button from '../ui/Button';
+import { formatActivityError } from '../../utils/formatActivityError';
 
 const ICON: Record<StepStatus, { bg: string; glyph: string }> = {
   completed: { bg: 'bg-[#FFD600]', glyph: '✓' },
@@ -53,6 +54,7 @@ export default function ExecutionItem({ step, retrying = false, onRetry }: Execu
   const icon = ICON[step.status];
   const timestamp = formatTime(step.createdAt);
   const approvalLevelLabel = formatApprovalLevel(step.approvalLevel);
+  const formattedError = formatActivityError(step.errorDetail);
 
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-slate-300 py-3 last:border-b-0">
@@ -87,9 +89,9 @@ export default function ExecutionItem({ step, retrying = false, onRetry }: Execu
               .join(' · ')}
           </p>
         )}
-        {step.status === 'failed' && step.errorDetail && (
+        {step.status === 'failed' && formattedError && (
           <p className="mt-1 rounded border border-[#FF2D20] bg-red-50 px-2 py-1 text-[11px] text-red-800">
-            {step.errorDetail}
+            {formattedError}
           </p>
         )}
         {step.status !== 'failed' && step.summary && (

@@ -13,7 +13,8 @@ import { ApiError, api } from './api';
 
 type UnknownRecord = Record<string, unknown>;
 
-const chatStorageKey = (userId: string) => `sb_agent_chat_${userId}`;
+const CHAT_STORAGE_PREFIX = 'sb_agent_chat_';
+const chatStorageKey = (userId: string) => `${CHAT_STORAGE_PREFIX}${userId}`;
 
 function asRecord(value: unknown): UnknownRecord | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -347,15 +348,20 @@ function extractWorkflowSummary(raw: unknown): AgentWorkflowSummary {
       return asNumber(b.version_number) - asNumber(a.version_number);
     });
 
+  const selectedOppPlan = selectedOpportunityId
+    ? currentPlans.find((p) => asString(p.opportunity_id) === selectedOpportunityId) ??
+      null
+    : null;
+
   const activePlan =
-    (selectedOpportunityId
-      ? currentPlans.find((p) => asString(p.opportunity_id) === selectedOpportunityId)
-      : undefined) ??
-    currentPlans[0] ??
-    businessPlans[0] ??
-    null;
+    selectedOppPlan ??
+    (!selectedOpportunityId ? (currentPlans[0] ?? businessPlans[0] ?? null) : null);
+  const activePlanId = asString(activePlan?.id);
 
   const activeAssets = businessAssets.filter((a) => a.is_current_version !== false);
+  const assetsForActivePlanCount = activePlanId
+    ? activeAssets.filter((a) => asString(a.business_plan_id) === activePlanId).length
+    : 0;
 
   const actionsByApprovalId = new Map<string, UnknownRecord>();
   for (const act of externalActions) {
@@ -426,10 +432,12 @@ function extractWorkflowSummary(raw: unknown): AgentWorkflowSummary {
     selectedOpportunityTitle:
       asString(selectedOpp?.title) ??
       (selectedOpp ? 'Peluang terpilih' : null),
-    latestBusinessPlanId: asString(activePlan?.id),
+    latestBusinessPlanId: activePlanId,
     latestBusinessPlanTitle: buildPlanDisplayTitle(activePlan, opportunities),
     latestBusinessPlanVersion: latestVersion > 0 ? latestVersion : null,
+    hasAnyBusinessPlan: currentPlans.length > 0,
     assetsCount: activeAssets.length,
+    assetsForActivePlanCount,
     pendingApprovalsCount,
     readyToExecuteCount,
     exportAction: computeExternalStepInfo(exportApprovals, exportActions, actionsByApprovalId),
@@ -585,7 +593,8 @@ export function buildStepsFromBackend(
         status = 'completed';
         label = statusLabel(status);
       }
-      if (step.id === 's5' && summary.assetsCount > 0 && status !== 'failed') {
+      const activePlanAssets = summary.assetsForActivePlanCount ?? summary.assetsCount;
+      if (step.id === 's5' && activePlanAssets > 0 && status !== 'failed') {
         status = 'completed';
         label = statusLabel(status);
       }
@@ -651,7 +660,7 @@ export function buildTasksFromSummary(summary: AgentWorkflowSummary | null): Age
     { ...tasks[0], done: summary.latestAnalysisId !== null },
     { ...tasks[1], done: summary.opportunitiesCount > 0 },
     { ...tasks[2], done: summary.latestBusinessPlanId !== null },
-    { ...tasks[3], done: summary.assetsCount > 0 },
+    { ...tasks[3], done: (summary.assetsForActivePlanCount ?? summary.assetsCount) > 0 },
   ];
 }
 
@@ -712,6 +721,7 @@ export const agentService = {
   },
 
   saveChat(userId: string, messages: ChatMessage[]) {
+    if (!userId || userId === 'guest') return;
     try {
       // Simpan maksimal 60 pesan terakhir agar ringan
       localStorage.setItem(chatStorageKey(userId), JSON.stringify(messages.slice(-60)));
@@ -725,6 +735,21 @@ export const agentService = {
       localStorage.removeItem(chatStorageKey(userId));
     } catch {
       // Abaikan
+    }
+  },
+
+  clearAllChats() {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(CHAT_STORAGE_PREFIX)) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
+    } catch {
+      // Abaikan bila storage tidak tersedia
     }
   },
 

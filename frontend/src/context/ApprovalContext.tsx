@@ -4,7 +4,7 @@ import {
   formatLabel,
 } from '../constants/labels';
 import { APPROVALS_CHANGED_EVENT } from '../data/approvalsData';
-import { useBeforeUnloadGuard } from '../hooks/useBeforeUnloadGuard';
+import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import {
   approvalService,
   getApprovalTargetLabel,
@@ -213,13 +213,19 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
             payload_snapshot.entity_type === 'business_asset'
               ? payload_snapshot.title
               : 'Berkas Aset';
+          const filename =
+            result.download.filename ??
+            (result.download.format === 'html'
+              ? 'portofolio.html'
+              : 'proposal.pdf');
           return {
             ok: true,
-            message: `Berkas ${result.download.format.toUpperCase()} berhasil diekspor dan siap diunduh.`,
+            message: `Berkas ${result.download.format.toUpperCase()} (${filename}) berhasil diekspor dan siap diunduh.`,
             download: {
               url: result.download.signed_url,
               format: result.download.format,
               title,
+              filename,
             },
           };
         }
@@ -285,13 +291,18 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       setBusy({ id: assetId, kind: 'download' });
       try {
         const dl = await assetService.getDownloadUrl(assetId);
+        const resolvedFormat = dl.format || fallbackFormat;
+        const filename =
+          dl.filename ||
+          `${resolvedFormat === 'html' ? 'portofolio' : 'proposal'}-v${dl.version_number || 1}.${resolvedFormat}`;
         return {
           ok: true,
-          message: `Tautan unduhan ${dl.format.toUpperCase()} segar siap dibuka.`,
+          message: `Tautan unduhan ${filename} siap.`,
           download: {
             url: dl.signed_url,
-            format: dl.format || fallbackFormat,
+            format: resolvedFormat,
             title: dl.title || title,
+            filename,
           },
         };
       } catch (err) {
@@ -309,8 +320,18 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     [busy, userId],
   );
 
-  useBeforeUnloadGuard(
+  useLeaveGuard(
     busy?.kind === 'execute' || busy?.kind === 'revision_requested',
+    {
+      id: 'approval-execution',
+      title: 'Eksekusi masih berjalan',
+      description:
+        busy?.kind === 'revision_requested'
+          ? 'Permintaan revisi sedang diproses di server. Jika berpindah halaman sekarang, tampilan hasil revisi bisa terganggu.'
+          : 'Aksi persetujuan (ekspor berkas, publikasi portofolio, atau pengiriman email) sedang diproses di server.',
+      warning:
+        'Meninggalkan halaman tidak selalu membatalkan permintaan yang sudah dikirim ke server.',
+    },
   );
 
   const pendingDecisionItems = data?.pendingDecisionItems ?? EMPTY_ITEMS;

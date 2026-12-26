@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/useAuth";
+import { paths } from "../../routes/paths";
 import { ArrowRight } from "./icons";
 
 type Deco = {
@@ -26,6 +28,10 @@ const decos: Deco[] = [
 ];
 
 export default function Hero() {
+    const { user, loading } = useAuth();
+    const ctaTo = user ? paths.dashboard : "/daftar";
+    const ctaLabel = user ? "Buka Beranda" : "Mulai Sekarang";
+
     return (
         <section id="beranda" className="hero" aria-labelledby="judul-utama">
             {decos.map((d, i) => (
@@ -62,10 +68,21 @@ export default function Hero() {
                         Isi profil skill, lalu biarkan AI Agent meriset pasar dan menyusun paket layanan. Kamu yang
                         menyetujui sebelum Agent bertindak.
                     </p>
-                    <Link to="/daftar" className="btn btn-red">
-                        Mulai Sekarang
-                        <ArrowRight />
-                    </Link>
+                    {loading ? (
+                        <span
+                            className="btn btn-red"
+                            role="status"
+                            aria-busy="true"
+                            style={{ opacity: 0.75, pointerEvents: "none" }}
+                        >
+                            Memuat...
+                        </span>
+                    ) : (
+                        <Link to={ctaTo} className="btn btn-red">
+                            {ctaLabel}
+                            <ArrowRight />
+                        </Link>
+                    )}
                 </div>
 
                 <div className="hero-art">

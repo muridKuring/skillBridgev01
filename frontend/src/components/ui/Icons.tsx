@@ -16,7 +16,8 @@ export type IconName =
   | 'logout'
   | 'menu'
   | 'bell'
-  | 'arrow-up-right';
+  | 'arrow-up-right'
+  | 'lock';
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M3 11.5 12 4l9 7.5V21h-6v-6H9v6H3v-9.5Z" fill="currentColor" />,
@@ -101,6 +102,17 @@ const PATHS: Record<IconName, ReactNode> = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />,
   'arrow-up-right': (
     <path d="M7 17 17 7M8 7h9v9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
+      <path
+        d="M8 11V8a4 4 0 0 1 8 0v3"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+    </>
   ),
 };
 

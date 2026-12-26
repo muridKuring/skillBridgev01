@@ -41,6 +41,14 @@ export function isAssetSubmitLocked(status: AssetStatus): boolean {
   return ASSET_SUBMIT_LOCKED_STATUSES.has(status);
 }
 
+/**
+ * Opsi 4A: Versi revisi baru hanya ditampilkan pada aset final/terpublikasi
+ * (`approved`, `finalized`, `published`), bukan pada `draft` atau `pending_approval`.
+ */
+export function canCreateAssetRevision(status: AssetStatus): boolean {
+  return ASSET_SUBMIT_LOCKED_STATUSES.has(status);
+}
+
 /** Baris tabel business_assets */
 export interface BusinessAssetDTO {
   id: string;
@@ -78,6 +86,7 @@ export interface AssetDownloadUrlDTO {
   asset_type: BusinessAssetType;
   version_number: number;
   format: 'pdf' | 'html';
+  filename?: string;
   bucket: string;
   storage_path: string;
   signed_url: string;

@@ -175,17 +175,11 @@ export function mapOpportunityRecord(record: OpportunityRecord): ServiceIdea {
     isSelected,
     createdAt: record.created_at,
     updatedAt: record.updated_at,
-    priceMin: 0,
-    priceMax: 0,
-    recommended: false,
   };
 }
 
 export const opportunityService = {
-  async load(
-    ...legacyArgs: [userId?: string, isDemo?: boolean]
-  ): Promise<OpportunityData> {
-    void legacyArgs;
+  async load(): Promise<OpportunityData> {
     const saved = await api.get<SavedProjectsResponse>('/dashboard/saved-projects', {
       params: { include_all_versions: 'false' },
     });
@@ -225,15 +219,5 @@ export const opportunityService = {
       `/agent/opportunities/${encodeURIComponent(opportunityId)}/select`,
     );
     return extractOpportunityRecord(raw);
-  },
-
-  /** @deprecated Sementara untuk kompatibilitas modul lama sebelum migrasi selesai. */
-  async select(
-    userIdOrId: string,
-    opportunityId?: string | null,
-  ): Promise<OpportunityRecord | null> {
-    const targetId = opportunityId === undefined ? userIdOrId : opportunityId;
-    if (!targetId) return null;
-    return this.selectOpportunity(targetId);
   },
 };

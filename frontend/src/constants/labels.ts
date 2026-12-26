@@ -93,6 +93,8 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
 
     PROFILE_REQUIRED:
         'Lengkapi Profil Skill terlebih dahulu sebelum melanjutkan.',
+    PROFILE_INCOMPLETE:
+        'Profil Skill belum lengkap. Pastikan tujuan utama, waktu luang, dan minimal 1 keahlian sudah diisi lalu disimpan.',
     PROFILE_FETCH_ERROR: 'Gagal memuat Profil Skill Anda.',
     PROFILE_SAVE_ERROR: 'Gagal menyimpan Profil Skill Anda.',
     SKILLS_FETCH_ERROR: 'Gagal memuat daftar keahlian.',

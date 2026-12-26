@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import ConfidenceBadge from '../../components/skill-profile/ConfidenceBadge';
 import SkillAnalysisCard from '../../components/skill-profile/SkillAnalysisCard';
 import SkillProfileForm from '../../components/skill-profile/SkillProfileForm';
@@ -38,7 +38,6 @@ export default function SkillProfilePage() {
   const sp = useSkillProfile();
   const [whyOpen, setWhyOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const analysisRef = useRef<HTMLDivElement>(null);
 
   const notify = useCallback(
     (r: ActionResult) =>
@@ -53,23 +52,11 @@ export default function SkillProfilePage() {
 
   // Peringatan jika menutup tab saat ada perubahan yang belum disimpan atau analisis sedang berjalan
   useEffect(() => {
-    if (!sp.dirty && !sp.analyzing) return;
+    if (!sp.dirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [sp.dirty, sp.analyzing]);
-
-  const handleAnalyze = async () => {
-    const result = await sp.runAnalysis();
-    notify(result);
-    if (result.ok && window.matchMedia('(max-width: 1279px)').matches) {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      analysisRef.current?.scrollIntoView({
-        behavior: reduced ? 'auto' : 'smooth',
-        block: 'start',
-      });
-    }
-  };
+  }, [sp.dirty]);
 
   return (
     <DashboardLayout
@@ -94,25 +81,23 @@ export default function SkillProfilePage() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <SkillProfileForm
             draft={sp.draft}
-            goalNote={sp.goalNote}
             errors={sp.errors}
             completeness={sp.completeness}
             dirty={sp.dirty}
-            analyzing={sp.analyzing}
             saving={sp.saving}
+            hasAnalysis={Boolean(sp.analysis)}
+            profileReady={sp.profileReady}
+            profileBlockReason={sp.profileBlockReason}
             onChange={sp.update}
-            onGoalNoteChange={sp.setGoalNote}
-            onAnalyze={handleAnalyze}
             onSave={async () => notify(await sp.saveProfile())}
           />
 
-          <div ref={analysisRef} className="scroll-mt-28 xl:sticky xl:top-28">
+          <div className="scroll-mt-28 xl:sticky xl:top-28">
             <SkillAnalysisCard
               analysis={sp.analysis}
               opportunitiesCount={sp.opportunitiesCount}
-              analyzing={sp.analyzing}
-              progressText={sp.progressText}
               stale={sp.stale}
+              profileReady={sp.profileReady}
               onWhy={() => setWhyOpen(true)}
             />
           </div>

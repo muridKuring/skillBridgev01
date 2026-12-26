@@ -10,6 +10,61 @@ import { createProfileService } from './profileService.js';
 import { createSupabaseActivityLogger } from './activityLogService.js';
 import { createSupabaseToolContext } from './agentToolAdapter.js';
 
+function validateProfileForWorkflow(profile) {
+    const issues = [];
+    const goal =
+        typeof profile.goal_statement === 'string'
+            ? profile.goal_statement.trim()
+            : '';
+    if (goal.length < 10) {
+        issues.push('tujuan utama minimal 10 karakter');
+    } else if (goal.length > 1000) {
+        issues.push('tujuan utama maksimal 1000 karakter');
+    }
+
+    const hours = Number(profile.weekly_available_hours);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
+        issues.push('waktu luang mingguan harus bilangan bulat 1–168 jam');
+    }
+
+    const rawIncome = profile.income_target;
+    const income = Number(rawIncome);
+    if (
+        rawIncome === null ||
+        rawIncome === undefined ||
+        rawIncome === '' ||
+        !Number.isFinite(income) ||
+        income < 0
+    ) {
+        issues.push('target penghasilan tidak valid');
+    }
+
+    if (
+        typeof profile.summary_notes === 'string' &&
+        profile.summary_notes.trim().length > 2000
+    ) {
+        issues.push('catatan ringkas maksimal 2000 karakter');
+    }
+
+    const skills = Array.isArray(profile.skills) ? profile.skills : [];
+    if (skills.length === 0) {
+        issues.push('minimal 1 keahlian wajib ditambahkan');
+    } else {
+        const hasInvalidSkill = skills.some((skill) => {
+            const name =
+                typeof skill?.skill_name === 'string' ? skill.skill_name.trim() : '';
+            const category =
+                typeof skill?.category === 'string' ? skill.category.trim() : '';
+            return !name || name.length > 150 || !category || category.length > 100;
+        });
+        if (hasInvalidSkill) {
+            issues.push('pastikan setiap keahlian memiliki nama dan kategori yang valid');
+        }
+    }
+
+    return issues;
+}
+
 export function createAgentWorkflowService({
     db = supabaseAdmin,
     apiKey = env.GEMINI_API_KEY,
@@ -89,6 +144,18 @@ export function createAgentWorkflowService({
                 {
                     statusCode: 400,
                     code: 'PROFILE_REQUIRED',
+                }
+            );
+        }
+
+        const profileIssues = validateProfileForWorkflow(profile);
+        if (profileIssues.length > 0) {
+            throw new AppError(
+                `Profil Skill belum lengkap: ${profileIssues.join(', ')}.`,
+                {
+                    statusCode: 400,
+                    code: 'PROFILE_INCOMPLETE',
+                    details: profileIssues,
                 }
             );
         }

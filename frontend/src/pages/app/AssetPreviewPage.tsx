@@ -13,12 +13,14 @@ import { useAssets } from '../../hooks/useAssets';
 import { paths } from '../../routes/paths';
 import type { BusinessAssetDTO } from '../../types/asset';
 import { cn } from '../../utils/cn';
+import { triggerFileDownload } from '../../utils/triggerFileDownload';
 
 interface FeedbackState {
   ok: boolean;
   message: string;
   linkUrl?: string;
   linkLabel?: string;
+  downloadFilename?: string;
 }
 
 export default function AssetPreviewPage() {
@@ -80,12 +82,25 @@ export default function AssetPreviewPage() {
       return;
     }
 
-    window.open(res.download.signed_url, '_blank', 'noopener,noreferrer');
+    const { signed_url, format, filename, version_number } = res.download;
+    const resolvedFilename =
+      filename ||
+      `${format === 'html' ? 'portofolio' : 'proposal'}-v${version_number || 1}.${format}`;
+
+    if (!triggerFileDownload(signed_url, resolvedFilename)) {
+      setFeedback({
+        ok: false,
+        message: 'Tautan unduhan dari server tidak valid.',
+      });
+      return;
+    }
+
     setFeedback({
       ok: true,
-      message: `${res.message} Bila tab baru terblokir, gunakan tautan di samping.`,
-      linkUrl: res.download.signed_url,
-      linkLabel: `Unduh ${res.download.format.toUpperCase()} ↗`,
+      message: `Unduhan ${resolvedFilename} telah dimulai. Bila belum otomatis tersimpan, gunakan tautan di samping.`,
+      linkUrl: signed_url,
+      linkLabel: `Unduh ${format.toUpperCase()}`,
+      downloadFilename: resolvedFilename,
     });
   };
 
@@ -176,7 +191,7 @@ export default function AssetPreviewPage() {
               {feedback.linkUrl && feedback.linkLabel && (
                 <a
                   href={feedback.linkUrl}
-                  target="_blank"
+                  download={feedback.downloadFilename ?? ''}
                   rel="noopener noreferrer"
                   className="underline underline-offset-4"
                 >
@@ -195,6 +210,70 @@ export default function AssetPreviewPage() {
         )}
 
         {loading ? (
+          <div
+            className="grid gap-6 lg:grid-cols-3"
+            aria-busy="true"
+            aria-label="Memuat aset bisnis"
+          >
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="h-80 animate-pulse rounded-2xl border-2 border-slate-900 bg-white p-5 shadow-[4px_4px_0px_#0f172a]"
+              />
+            ))}
+          </div>
+        ) : errorMessage ? (
+          <div className="space-y-4 rounded-2xl border-2 border-slate-900 bg-white p-6 shadow-[4px_4px_0px_#0f172a]">
+            <h2 className="text-lg font-extrabold text-[#FF2D20]">
+              Gagal memuat Pratinjau Aset
+            </h2>
+            <p className="text-sm text-slate-700">{errorMessage}</p>
+            <Button variant="primary" onClick={reload}>
+              Coba Lagi
+            </Button>
+          </div>
+        ) : status === 'no-plan' ? (
+          <div className="space-y-4 rounded-2xl border-2 border-slate-900 bg-[#FAF6EE] p-6 shadow-[4px_4px_0px_#0f172a]">
+            <h2 className="text-xl font-extrabold text-slate-950">
+              Belum ada Rencana Bisnis aktif
+            </h2>
+            <p className="max-w-xl text-sm text-slate-700">
+              Susun rencana bisnismu terlebih dahulu agar agen bisa membuat
+              portofolio HTML, proposal PDF, dan draf email pitch.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                to={paths.businessPlan}
+                className="inline-flex items-center rounded-xl border-2 border-slate-900 bg-[#FFD600] px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
+              >
+                Buka Rencana Bisnis →
+              </Link>
+              <Link
+                to={paths.aiWorkspace}
+                className="inline-flex items-center rounded-xl border-2 border-slate-900 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
+              >
+                Buka AI Workspace
+              </Link>
+            </div>
+          </div>
+        ) : status === 'no-assets' ? (
+          <div className="space-y-4 rounded-2xl border-2 border-slate-900 bg-[#FAF6EE] p-6 shadow-[4px_4px_0px_#0f172a]">
+            <h2 className="text-xl font-extrabold text-slate-950">
+              Aset bisnis belum dibuat
+            </h2>
+            <p className="max-w-xl text-sm text-slate-700">
+              Rencana bisnis <strong>{opportunityTitle}</strong> sudah siap,
+              tetapi draf portofolio HTML, proposal PDF, dan email pitch belum
+              dibuat. Jalankan Workflow pembuatan aset di AI Workspace.
+            </p>
+            <Link
+              to={paths.aiWorkspace}
+              className="inline-flex items-center rounded-xl border-2 border-slate-900 bg-[#FFD600] px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
+            >
+              Generate Aset di AI Workspace →
+            </Link>
+          </div>
+        ) : (
           <>
             {isFromPreviousPlanVersion && (
               <div
@@ -250,79 +329,6 @@ export default function AssetPreviewPage() {
               ))}
             </div>
           </>
-        ) : errorMessage ? (
-          <div className="space-y-4 rounded-2xl border-2 border-slate-900 bg-white p-6 shadow-[4px_4px_0px_#0f172a]">
-            <h2 className="text-lg font-extrabold text-[#FF2D20]">
-              Gagal memuat Pratinjau Aset
-            </h2>
-            <p className="text-sm text-slate-700">{errorMessage}</p>
-            <Button variant="primary" onClick={reload}>
-              Coba Lagi
-            </Button>
-          </div>
-        ) : status === 'no-plan' ? (
-          <div className="space-y-4 rounded-2xl border-2 border-slate-900 bg-[#FAF6EE] p-6 shadow-[4px_4px_0px_#0f172a]">
-            <h2 className="text-xl font-extrabold text-slate-950">
-              Belum ada Rencana Bisnis aktif
-            </h2>
-            <p className="max-w-xl text-sm text-slate-700">
-              Susun rencana bisnismu terlebih dahulu agar agen bisa membuat
-              portofolio HTML, proposal PDF, dan draf email pitch.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Link
-                to={paths.businessPlan}
-                className="inline-flex items-center rounded-xl border-2 border-slate-900 bg-[#FFD600] px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
-              >
-                Buka Rencana Bisnis →
-              </Link>
-              <Link
-                to={paths.aiWorkspace}
-                className="inline-flex items-center rounded-xl border-2 border-slate-900 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
-              >
-                Buka AI Workspace
-              </Link>
-            </div>
-          </div>
-        ) : status === 'no-assets' ? (
-          <div className="space-y-4 rounded-2xl border-2 border-slate-900 bg-[#FAF6EE] p-6 shadow-[4px_4px_0px_#0f172a]">
-            <h2 className="text-xl font-extrabold text-slate-950">
-              Aset bisnis belum dibuat
-            </h2>
-            <p className="max-w-xl text-sm text-slate-700">
-              Rencana bisnis <strong>{opportunityTitle}</strong> sudah siap,
-              tetapi draf portofolio HTML, proposal PDF, dan email pitch belum
-              dibuat. Jalankan Workflow pembuatan aset di AI Workspace.
-            </p>
-            <Link
-              to={paths.aiWorkspace}
-              className="inline-flex items-center rounded-xl border-2 border-slate-900 bg-[#FFD600] px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
-            >
-              Generate Aset di AI Workspace →
-            </Link>
-          </div>
-        ) : (
-          <div className="grid gap-6 lg:grid-cols-3">
-            {(assets ?? []).map((asset, index) => (
-              <AssetCard
-                key={asset.id}
-                asset={asset}
-                index={index}
-                pendingActions={pendingActionsOf(asset.id)}
-                revising={revisingAssetId === asset.id}
-                downloading={downloadingAssetId === asset.id}
-                submittingActionKey={submittingActionKey}
-                onPreview={setPreviewAsset}
-                onEdit={setEditingAsset}
-                onViewVersions={handleOpenVersions}
-                onRequestRevision={setConfirmRevisionAsset}
-                onDownload={handleDownload}
-                onSubmitExport={handleSubmitExport}
-                onSubmitPublish={handleSubmitPublish}
-                onOpenPitchSubmit={setPitchSubmitAsset}
-              />
-            ))}
-          </div>
         )}
       </div>
 

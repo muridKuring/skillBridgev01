@@ -4,8 +4,7 @@ import {
     buildBusinessAssetHashPayload,
     computeCanonicalHash,
 } from './agentToolAdapter.js';
-
-import { createStorageService } from './storageService.js';
+import { buildExportFilename, createStorageService } from './storageService.js';
 
 const LOCKED_STATUSES = new Set(['finalized', 'published']);
 const EXPORTABLE_ASSET_TYPES = new Set(['proposal_pdf', 'portfolio_html']);
@@ -394,8 +393,17 @@ export function createAssetService({
             );
         }
 
-        const signedInfo = await storageSvc.createPrivateSignedUrl(storagePath);
         const format = detectExportFormat(storagePath, asset.asset_type);
+        const filename = buildExportFilename({
+            format,
+            assetType: asset.asset_type,
+            versionNumber: asset.version_number,
+        });
+        const signedInfo = await storageSvc.createPrivateSignedUrl(
+            storagePath,
+            undefined,
+            { download: filename }
+        );
 
         return {
             asset_id: asset.id,
@@ -403,6 +411,7 @@ export function createAssetService({
             asset_type: asset.asset_type,
             version_number: asset.version_number,
             format,
+            filename,
             bucket: signedInfo.bucket,
             storage_path: signedInfo.path,
             signed_url: signedInfo.signedUrl,
