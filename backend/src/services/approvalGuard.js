@@ -10,11 +10,61 @@ import {
 import { createPlanService } from './planService.js';
 import { createAssetService } from './assetService.js';
 
+export const STALE_PENDING_THRESHOLD_MS = 3 * 60 * 1000; // 3 menit
+
+/**
+ * Menentukan sumber timestamp terbaru untuk pengecekan stale-pending.
+ * Memprioritaskan updated_at (Opsi X) agar retry tidak menimpa created_at,
+ * dan jatuh ke created_at bila updated_at belum terisi.
+ */
+export function getActionTimestampInfo(action) {
+    if (!action) return { field: null, value: null, ms: NaN };
+    if (
+        action.updated_at !== null &&
+        action.updated_at !== undefined &&
+        action.updated_at !== ''
+    ) {
+        return {
+            field: 'updated_at',
+            value: action.updated_at,
+            ms: Date.parse(action.updated_at),
+        };
+    }
+    if (
+        action.created_at !== null &&
+        action.created_at !== undefined &&
+        action.created_at !== ''
+    ) {
+        return {
+            field: 'created_at',
+            value: action.created_at,
+            ms: Date.parse(action.created_at),
+        };
+    }
+    return { field: null, value: null, ms: NaN };
+}
+
+/**
+ * Mengembalikan true hanya jika baris berstatus 'pending' dan umurnya >= thresholdMs.
+ * Fail-closed (false) bila timestamp hilang atau tidak valid agar aksi eksternal tak terduplikasi.
+ */
+export function isStalePendingAction(
+    action,
+    { nowMs = Date.now(), thresholdMs = STALE_PENDING_THRESHOLD_MS } = {}
+) {
+    if (!action || action.execution_status !== 'pending') return false;
+    const { ms } = getActionTimestampInfo(action);
+    if (!Number.isFinite(ms)) return false;
+    return nowMs - ms >= thresholdMs;
+}
+
 export function createApprovalGuard({
     db = supabaseAdmin,
     planSvc = createPlanService({ db }),
     assetSvc = createAssetService({ db }),
     demoTestEmail = env.DEMO_TEST_EMAIL,
+    now = () => Date.now(),
+    stalePendingThresholdMs = STALE_PENDING_THRESHOLD_MS,
 } = {}) {
     /**
     * Validasi 4-Lapis sebelum eksekusi aksi Tingkat 2 & Tingkat 3:
@@ -27,6 +77,7 @@ export function createApprovalGuard({
         userId,
         approvalRequestId,
         expectedActionType,
+        nowMs = now(),
     }) {
         // Lapis 1: Cek eksistensi & kepemilikan approval_request
         const { data: approval, error: approvalErr } = await db
@@ -135,7 +186,12 @@ export function createApprovalGuard({
             );
         }
 
-        if (existingAction?.execution_status === 'pending') {
+        const isStalePending = isStalePendingAction(existingAction, {
+            nowMs,
+            thresholdMs: stalePendingThresholdMs,
+        });
+
+        if (existingAction?.execution_status === 'pending' && !isStalePending) {
             throw new AppError(
                 'Eksekusi untuk permintaan persetujuan ini sedang berlangsung',
                 {
@@ -145,12 +201,15 @@ export function createApprovalGuard({
             );
         }
 
+        const canRetryAction = 
+            existingAction?.execution_status === 'failed' || isStalePending;
+        
         return {
             approval,
             target,
             targetEntityType: approval.target_entity_type,
-            previousFailedAction:
-                existingAction?.execution_status === 'failed' ? existingAction : null,
+            previousFailedAction: canRetryAction ? existingAction : null,
+            isStalePendingRetry: isStalePending,
         };
     }
 

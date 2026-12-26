@@ -253,4 +253,158 @@ describe('Approval Center Workflow & Clone-on-Revision (Tahap 4.3)', () => {
       opts: { markSourceStatus: 'revision_requested' },
     });
   });
+
+  it('listApprovalRequests default (includeIntegrity=false) tidak memanggil lookup target', async () => {
+    const rows = [
+      {
+        id: 'req-1',
+        user_id: userId,
+        target_entity_type: 'business_asset',
+        target_entity_id: assetId,
+        approval_level: 3,
+        action_type: 'send_pitch_email',
+        payload_hash: samplePitchAsset.content_hash,
+        decision: 'pending',
+      },
+    ];
+    let lookupCount = 0;
+
+    const mockDb = {
+      from() {
+        const builder = {
+          select() { return builder; },
+          eq() { return builder; },
+          order() { return builder; },
+          then(resolve) {
+            resolve({ data: rows, error: null });
+          },
+        };
+        return builder;
+      },
+    };
+
+    const service = createApprovalService({
+      db: mockDb,
+      planSvc: {},
+      assetSvc: {
+        getAssetById: async () => {
+          lookupCount += 1;
+          return samplePitchAsset;
+        },
+      },
+    });
+
+    const result = await service.listApprovalRequests(userId);
+    assert.equal(lookupCount, 0);
+    assert.equal(result.length, 1);
+    assert.equal(result[0].integrity, undefined);
+  });
+
+  it('listApprovalRequests dengan includeIntegrity=true menduplikasi query target, mendeteksi hash stale, dan melewati riwayat non-aktif', async () => {
+    const missingAssetId = '55555555-5555-4555-8555-555555555555';
+    const rows = [
+      {
+        id: 'req-fresh',
+        user_id: userId,
+        target_entity_type: 'business_asset',
+        target_entity_id: assetId,
+        approval_level: 3,
+        action_type: 'publish_portfolio',
+        payload_hash: samplePitchAsset.content_hash,
+        decision: 'pending',
+      },
+      {
+        id: 'req-stale',
+        user_id: userId,
+        target_entity_type: 'business_asset',
+        target_entity_id: assetId,
+        approval_level: 2,
+        action_type: 'export_asset_file',
+        payload_hash: '0'.repeat(64),
+        decision: 'pending',
+      },
+      {
+        id: 'req-approved-finalize',
+        user_id: userId,
+        target_entity_type: 'business_asset',
+        target_entity_id: 'other-id',
+        approval_level: 2,
+        action_type: 'finalize_version',
+        payload_hash: 'a'.repeat(64),
+        decision: 'approved',
+      },
+      {
+        id: 'req-rejected',
+        user_id: userId,
+        target_entity_type: 'business_asset',
+        target_entity_id: 'old-id',
+        approval_level: 3,
+        action_type: 'send_pitch_email',
+        payload_hash: 'b'.repeat(64),
+        decision: 'rejected',
+      },
+      {
+        id: 'req-missing',
+        user_id: userId,
+        target_entity_type: 'business_asset',
+        target_entity_id: missingAssetId,
+        approval_level: 3,
+        action_type: 'send_pitch_email',
+        payload_hash: 'c'.repeat(64),
+        decision: 'approved',
+      },
+    ];
+    let lookupCount = 0;
+
+    const mockDb = {
+      from() {
+        const builder = {
+          select() { return builder; },
+          eq() { return builder; },
+          order() { return builder; },
+          then(resolve) {
+            resolve({ data: rows, error: null });
+          },
+        };
+        return builder;
+      },
+    };
+
+    const service = createApprovalService({
+      db: mockDb,
+      planSvc: {},
+      assetSvc: {
+        getAssetById: async (_uid, id) => {
+          lookupCount += 1;
+          if (id === missingAssetId) {
+            throw new Error('Not found');
+          }
+          return samplePitchAsset;
+        },
+      },
+    });
+
+    const result = await service.listApprovalRequests(userId, {
+      includeIntegrity: true,
+    });
+
+    assert.equal(lookupCount, 2);
+    assert.deepEqual(result[0].integrity, {
+      is_hash_valid: true,
+      target_exists: true,
+      current_target_status: 'draft',
+    });
+    assert.deepEqual(result[1].integrity, {
+      is_hash_valid: false,
+      target_exists: true,
+      current_target_status: 'draft',
+    });
+    assert.equal(result[2].integrity, undefined);
+    assert.equal(result[3].integrity, undefined);
+    assert.deepEqual(result[4].integrity, {
+      is_hash_valid: false,
+      target_exists: false,
+      current_target_status: null,
+    });
+  });
 });

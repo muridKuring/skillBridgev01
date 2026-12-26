@@ -29,6 +29,28 @@ export function buildAssetStoragePath({
     return `${safeUserId}/${safeAssetId}-v${safeVersion}-${timestamp}.${safeExt}`;
 }
 
+/**
+ * Membentuk nama file unduhan yang aman & konsisten (contoh: portofolio-v1.html, proposal-v2.pdf).
+ * Hanya menerima nilai format terkontrol dan versi integer >= 1 untuk mencegah header injection.
+ */
+export function buildExportFilename({ format, assetType, versionNumber = 1 }) {
+    const rawFormat = String(format || '').trim().toLowerCase();
+    const ext =
+        rawFormat === 'html' || rawFormat === 'htm'
+            ? 'html'
+            : rawFormat === 'pdf'
+                ? 'pdf'
+                : assetType === 'portfolio_html'
+                    ? 'html'
+                    : 'pdf';
+    const baseName = ext === 'html' ? 'portofolio' : 'proposal';
+    const parsedVersion = Number.parseInt(String(versionNumber ?? 1), 10);
+    const safeVersion =
+        Number.isFinite(parsedVersion) && parsedVersion >= 1 ? parsedVersion : 1;
+
+    return `${baseName}-v${safeVersion}.${ext}`;
+}
+
 export function createStorageService({
     db = supabaseAdmin,
     privateBucket = STORAGE_BUCKETS.PRIVATE_EXPORTS,
@@ -37,10 +59,12 @@ export function createStorageService({
 } = {}) {
     /**
     * Membuat Signed URL sementara untuk file di bucket privat (exported-assets).
+    * Jika options.download diisi nama file, Supabase menyetel Content-Disposition: attachment.
     */
     async function createPrivateSignedUrl(
         storagePath,
-        expiresInSeconds = defaultSignedUrlTtlSeconds
+        expiresInSeconds = defaultSignedUrlTtlSeconds,
+        options = {}
     ) {
         if (!storagePath) {
             throw new AppError('Path berkas di storage wajib diisi', {
@@ -49,9 +73,23 @@ export function createStorageService({
             });
         }
 
-        const { data, error } = await db.storage
-            .from(privateBucket)
-            .createSignedUrl(storagePath, expiresInSeconds);
+        const downloadOption =
+            typeof options?.download === 'string' && options.download.trim().length > 0
+                ? options.download.trim()
+                : options?.download === true
+                    ? true
+                    : undefined;
+
+        const { data, error } =
+            downloadOption !== undefined
+                ? await db.storage
+                    .from(privateBucket)
+                    .createSignedUrl(storagePath, expiresInSeconds, {
+                        download: downloadOption,
+                    })
+                : await db.storage
+                    .from(privateBucket)
+                    .createSignedUrl(storagePath, expiresInSeconds);
 
         if (error || !data?.signedUrl) {
             throw new AppError('Gagal membuat tautan unduhan sementara (Signed URL)', {
@@ -66,6 +104,9 @@ export function createStorageService({
             path: storagePath,
             signedUrl: data.signedUrl,
             expiresInSeconds,
+            ...(typeof downloadOption === 'string'
+                ? { filename: downloadOption }
+                : {}),
         };
     }
 
@@ -82,6 +123,7 @@ export function createStorageService({
         contentType,
         signedUrlTtlSeconds = defaultSignedUrlTtlSeconds,
         timestamp = Date.now(),
+        downloadFilename,
     }) {
         if (!Buffer.isBuffer(fileBuffer) || fileBuffer.length === 0) {
             throw new AppError('Buffer berkas ekspor tidak boleh kosong', {
@@ -115,7 +157,8 @@ export function createStorageService({
 
         const signedInfo = await createPrivateSignedUrl(
             storagePath,
-            signedUrlTtlSeconds
+            signedUrlTtlSeconds,
+            downloadFilename ? { download: downloadFilename } : {}
         );
 
         return {
@@ -123,6 +166,7 @@ export function createStorageService({
             path: storagePath,
             signedUrl: signedInfo.signedUrl,
             expiresInSeconds: signedUrlTtlSeconds,
+            ...(signedInfo.filename ? { filename: signedInfo.filename } : {}),
         };
     }
 

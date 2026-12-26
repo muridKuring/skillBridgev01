@@ -52,6 +52,22 @@ function calculateWorkflowProgress({
   };
 }
 
+/**
+ * Menyaring peluang agar konsisten dengan analisis skill terbaru (selaras dengan halaman Peluang).
+ * Peluang tanpa skill_analysis_id tetap disertakan agar data lama/mock minimal tidak hilang.
+ */
+function filterOpportunitiesForLatestAnalysis(analyses, opportunities) {
+  const latestAnalysis = analyses[0] ?? null;
+  if (!latestAnalysis) {
+    return opportunities.filter((item) => !item.skill_analysis_id);
+  }
+  return opportunities.filter(
+    (item) =>
+      !item.skill_analysis_id ||
+      item.skill_analysis_id === latestAnalysis.id
+  );
+}
+
 export function createDashboardService({
   db = supabaseAdmin,
   profileSvc = profileService,
@@ -137,7 +153,14 @@ export function createDashboardService({
 
     const currentPlans = businessPlans.filter((plan) => plan.is_current_version);
     const currentAssets = businessAssets.filter((asset) => asset.is_current_version);
-    const selectedOpportunity = opportunities.find((opp) => opp.is_selected) ?? null;
+    const currentOpportunities = filterOpportunitiesForLatestAnalysis(
+      analyses,
+      opportunities
+    );
+    const selectedOpportunity =
+      currentOpportunities.find((opp) => opp.is_selected) ??
+      opportunities.find((opp) => opp.is_selected) ??
+      null;
     const pendingApprovals = approvalRequests.filter((req) => req.decision === 'pending');
     const successfulActions = externalActions.filter(
       (act) => act.execution_status === 'success'
@@ -166,7 +189,7 @@ export function createDashboardService({
       counts: {
         skills: profile?.skills?.length ?? 0,
         skill_analyses: analyses.length,
-        opportunities: opportunities.length,
+        opportunities: currentOpportunities.length,
         business_plans_current: currentPlans.length,
         business_plans_total_versions: businessPlans.length,
         business_assets_current: currentAssets.length,
@@ -276,13 +299,19 @@ export function createDashboardService({
         : [],
     }));
 
+    const analyses = analysesRes.data ?? [];
+    const rawOpportunities = opportunitiesRes.data ?? [];
+    const opportunities = includeAllVersions
+      ? rawOpportunities
+      : filterOpportunitiesForLatestAnalysis(analyses, rawOpportunities);
+
     return {
       filters: {
         include_all_versions: includeAllVersions,
         limit,
       },
-      skill_analyses: analysesRes.data ?? [],
-      opportunities: opportunitiesRes.data ?? [],
+      skill_analyses: analyses,
+      opportunities,
       business_plans: businessPlans,
       business_assets: assetsRes.data ?? [],
       approval_history: approvalsRes.data ?? [],

@@ -31,15 +31,20 @@ const ACTION_POLICY = Object.freeze({
     },
 });
 
+function shouldCheckIntegrity(row) {
+    if (row.decision === 'pending') return true;
+    return row.decision === 'approved' && row.action_type !== 'finalize_version';
+}
+
 export function createApprovalService({
     db = supabaseAdmin,
     planSvc = createPlanService({ db }),
     assetSvc = createAssetService({ db }),
 } = {}) {
     /**
-    * Helper polimorfik: ambil target entity dari business_plans atau business_assets,
-    * verifikasi kepemilikan userId, dan hitung canonical content_hash terkini.
-    */
+     * Helper polimorfik: ambil target entity dari business_plans atau business_assets,
+     * verifikasi kepemilikan userId, dan hitung canonical content_hash terkini.
+     */
     async function loadAndVerifyTarget(userId, targetEntityType, targetEntityId) {
         if (targetEntityType === 'business_plan') {
             const plan = await planSvc.getPlanById(userId, targetEntityId);
@@ -51,16 +56,16 @@ export function createApprovalService({
                 entity: plan,
                 canonicalHash,
                 snapshot: {
-                entity_type: 'business_plan',
-                id: plan.id,
-                opportunity_id: plan.opportunity_id,
-                version_number: plan.version_number,
-                service_description: plan.service_description,
-                target_client: plan.target_client,
-                scope_of_work: plan.scope_of_work,
-                assumptions_and_estimates: plan.assumptions_and_estimates,
-                checklist_items: plan.checklist_items,
-                service_packages: plan.service_packages,
+                    entity_type: 'business_plan',
+                    id: plan.id,
+                    opportunity_id: plan.opportunity_id,
+                    version_number: plan.version_number,
+                    service_description: plan.service_description,
+                    target_client: plan.target_client,
+                    scope_of_work: plan.scope_of_work,
+                    assumptions_and_estimates: plan.assumptions_and_estimates,
+                    checklist_items: plan.checklist_items,
+                    service_packages: plan.service_packages,
                 },
             };
         }
@@ -75,13 +80,13 @@ export function createApprovalService({
                 entity: asset,
                 canonicalHash,
                 snapshot: {
-                entity_type: 'business_asset',
-                id: asset.id,
-                business_plan_id: asset.business_plan_id,
-                asset_type: asset.asset_type,
-                title: asset.title,
-                version_number: asset.version_number,
-                content_body: asset.content_body,
+                    entity_type: 'business_asset',
+                    id: asset.id,
+                    business_plan_id: asset.business_plan_id,
+                    asset_type: asset.asset_type,
+                    title: asset.title,
+                    version_number: asset.version_number,
+                    content_body: asset.content_body,
                 },
             };
         }
@@ -93,8 +98,62 @@ export function createApprovalService({
     }
 
     /**
-    * Mengajukan permintaan persetujuan baru ke Approval Center (POST /api/approvals).
-    */
+     * Menyisipkan metadata integrity secara efisien untuk baris aktif:
+     * setiap pasangan (target_entity_type, target_entity_id) unik hanya diambil sekali.
+     */
+    async function attachIntegrityToApprovals(userId, approvals) {
+        const uniqueTargets = new Map();
+        for (const row of approvals) {
+            if (!shouldCheckIntegrity(row)) continue;
+            const key = `${row.target_entity_type}:${row.target_entity_id}`;
+            if (!uniqueTargets.has(key)) {
+                uniqueTargets.set(key, {
+                    targetEntityType: row.target_entity_type,
+                    targetEntityId: row.target_entity_id,
+                });
+            }
+        }
+
+        if (uniqueTargets.size === 0) return approvals;
+
+        const targetEntries = await Promise.all(
+            Array.from(uniqueTargets.entries()).map(async ([key, target]) => {
+                try {
+                    const info = await loadAndVerifyTarget(
+                        userId,
+                        target.targetEntityType,
+                        target.targetEntityId
+                    );
+                    return [key, info];
+                } catch {
+                    return [key, null];
+                }
+            })
+        );
+
+        const targetMap = new Map(targetEntries);
+
+        return approvals.map((row) => {
+            if (!shouldCheckIntegrity(row)) return row;
+            const key = `${row.target_entity_type}:${row.target_entity_id}`;
+            const targetInfo = targetMap.get(key) ?? null;
+
+            return {
+                ...row,
+                integrity: {
+                    is_hash_valid: Boolean(
+                        targetInfo && row.payload_hash === targetInfo.canonicalHash
+                    ),
+                    target_exists: Boolean(targetInfo?.entity),
+                    current_target_status: targetInfo?.entity?.status ?? null,
+                },
+            };
+        });
+    }
+
+    /**
+     * Mengajukan permintaan persetujuan baru ke Approval Center (POST /api/approvals).
+     */
     async function createApprovalRequest(
         userId,
         { target_entity_type, target_entity_id, action_type, action_metadata = {} }
@@ -223,11 +282,17 @@ export function createApprovalService({
     }
 
     /**
-    * Daftar antrean & riwayat Approval Center milik user.
-    */
+     * Daftar antrean & riwayat Approval Center milik user.
+     * Opsional: includeIntegrity=true melampirkan status integritas SHA-256 item aktif.
+     */
     async function listApprovalRequests(
         userId,
-        { decision, targetEntityType, actionType } = {}
+        {
+            decision,
+            targetEntityType,
+            actionType,
+            includeIntegrity = false,
+        } = {}
     ) {
         let query = db
             .from('approval_requests')
@@ -255,12 +320,17 @@ export function createApprovalService({
             });
         }
 
-        return data ?? [];
+        const rows = data ?? [];
+        if (!includeIntegrity || rows.length === 0) {
+            return rows;
+        }
+
+        return attachIntegrityToApprovals(userId, rows);
     }
 
     /**
-    * Detail 1 permintaan persetujuan beserta status integritas hash terkini.
-    */
+     * Detail 1 permintaan persetujuan beserta status integritas hash terkini.
+     */
     async function getApprovalRequestById(userId, approvalId) {
         const { data: approval, error } = await db
             .from('approval_requests')
@@ -311,8 +381,8 @@ export function createApprovalService({
     }
 
     /**
-    * Memproses keputusan manusia (approved | rejected | revision_requested).
-    */
+     * Memproses keputusan manusia (approved | rejected | revision_requested).
+     */
     async function decideApprovalRequest(
         userId,
         approvalId,

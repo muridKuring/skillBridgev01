@@ -1,0 +1,2 @@
+:root { --ink: #0f172a; --cream: #faf6ee; --blue: #0a84ff; --yellow: #ffd600; }
+.neo-card { border: 2px solid var(--ink); border-radius: 1rem; background: white; box-shadow: 3px 3px 0 var(--ink); }

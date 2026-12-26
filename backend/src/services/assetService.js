@@ -4,10 +4,62 @@ import {
     buildBusinessAssetHashPayload,
     computeCanonicalHash,
 } from './agentToolAdapter.js';
+import { buildExportFilename, createStorageService } from './storageService.js';
 
 const LOCKED_STATUSES = new Set(['finalized', 'published']);
+const EXPORTABLE_ASSET_TYPES = new Set(['proposal_pdf', 'portfolio_html']);
+const TRAILING_VERSION_TAG_RE = /\s*\(v\d+\)\s*$/i;
 
-export function createAssetService({ db = supabaseAdmin } = {}) {
+/**
+ * Memperbarui tag versi (vN) hanya jika berada di akhir judul.
+ * Tidak mengubah angka versi di tengah kalimat maupun judul tanpa tag (vN).
+ */
+export function bumpTrailingVersionInTitle(title, nextVersionNumber) {
+    if (typeof title !== 'string') return title;
+    const trimmed = title.trim();
+    if (!TRAILING_VERSION_TAG_RE.test(trimmed)) {
+        return title;
+    }
+    const base = trimmed.replace(TRAILING_VERSION_TAG_RE, '').trimEnd();
+    return base ? `${base} (v${nextVersionNumber})` : `(v${nextVersionNumber})`;
+}
+
+function normalizeSafePrivatePath(candidate, userId) {
+    if (typeof candidate !== 'string') return null;
+    const trimmed = candidate.trim();
+    if (!trimmed) return null;
+
+    if (
+        /^https?:\/\//i.test(trimmed) ||
+        trimmed.startsWith('/') ||
+        trimmed.includes('..') ||
+        trimmed.includes('\\')
+    ) {
+        return null;
+    }
+
+    const safeUserId = String(userId || '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '');
+
+    if (!safeUserId || !trimmed.startsWith(`${safeUserId}/`)) {
+        return null;
+    }
+
+    return trimmed;
+}
+
+function detectExportFormat(storagePath, assetType) {
+    const lower = storagePath.toLowerCase();
+    if (lower.endsWith('.pdf')) return 'pdf';
+    if (lower.endsWith('.html')) return 'html';
+    return assetType === 'proposal_pdf' ? 'pdf' : 'html';
+}
+
+export function createAssetService({ 
+    db = supabaseAdmin,
+    storageSvc = createStorageService({ db }),
+} = {}) {
     /**
     * Daftar aset bisnis milik user (bisa difilter berdasarkan businessPlanId).
     */
@@ -203,12 +255,17 @@ export function createAssetService({ db = supabaseAdmin } = {}) {
                 .eq('user_id', userId);
         }
 
-        // 3. Hitung ulang SHA-256 content_hash kanonikal untuk versi baru
+        // 3. Perbarui tag versi (vN) di akhir judul (bila ada) & hitung ulang SHA-256 content_hash
+        const nextTitle = bumpTrailingVersionInTitle(
+            sourceAsset.title,
+            nextVersionNumber
+        );
+
         const nextHash = computeCanonicalHash(
             buildBusinessAssetHashPayload({
                 business_plan_id: sourceAsset.business_plan_id,
                 asset_type: sourceAsset.asset_type,
-                title: sourceAsset.title,
+                title: nextTitle,
                 content_body: sourceAsset.content_body,
             })
         );
@@ -220,7 +277,7 @@ export function createAssetService({ db = supabaseAdmin } = {}) {
                 business_plan_id: sourceAsset.business_plan_id,
                 user_id: userId,
                 asset_type: sourceAsset.asset_type,
-                title: sourceAsset.title,
+                title: nextTitle,
                 version_number: nextVersionNumber,
                 is_current_version: true,
                 status: 'draft',
@@ -278,6 +335,90 @@ export function createAssetService({ db = supabaseAdmin } = {}) {
         return asset;
     }
 
+    /**
+    * Membuat Signed URL segar dari bucket privat 'exported-assets'
+    * untuk mengunduh ulang berkas aset milik user yang sudah pernah diekspor.
+    */
+    async function getAssetDownloadUrl(userId, assetId) {
+        const asset = await getAssetById(userId, assetId);
+
+        if (!EXPORTABLE_ASSET_TYPES.has(asset.asset_type)) {
+            throw new AppError(
+                'Jenis aset ini tidak mendukung unduhan berkas.',
+                {
+                    statusCode: 400,
+                    code: 'UNSUPPORTED_EXPORT_ASSET_TYPE',
+                }
+            );
+        }
+
+        let storagePath = normalizeSafePrivatePath(asset.file_url, userId);
+
+        if (!storagePath) {
+            // Fallback bila file_url aset (mis. portfolio_html) tertimpa URL viewer publik
+            // setelah sempat diekspor ke bucket privat 'exported-assets'.
+            const { data: latestExportAction, error: actionErr } = await db
+                .from('external_actions')
+                .select('id, exported_file_url, executed_at')
+                .eq('user_id', userId)
+                .eq('business_asset_id', asset.id)
+                .eq('action_type', 'export_file')
+                .eq('execution_status', 'success')
+                .not('exported_file_url', 'is', null)
+                .order('executed_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+
+            if (actionErr) {
+                throw new AppError('Gagal memeriksa riwayat ekspor berkas aset', {
+                    statusCode: 500,
+                    code: 'ASSET_EXPORT_LOOKUP_ERROR',
+                    details: actionErr.message,
+                });
+            }
+
+            storagePath = normalizeSafePrivatePath(
+                latestExportAction?.exported_file_url,
+                userId
+            );
+        }
+
+        if (!storagePath) {
+            throw new AppError(
+                'Berkas ekspor untuk aset ini belum tersedia. Silakan ekspor aset terlebih dahulu melalui halaman Persetujuan.',
+                {
+                    statusCode: 404,
+                    code: 'EXPORTED_FILE_NOT_FOUND',
+                }
+            );
+        }
+
+        const format = detectExportFormat(storagePath, asset.asset_type);
+        const filename = buildExportFilename({
+            format,
+            assetType: asset.asset_type,
+            versionNumber: asset.version_number,
+        });
+        const signedInfo = await storageSvc.createPrivateSignedUrl(
+            storagePath,
+            undefined,
+            { download: filename }
+        );
+
+        return {
+            asset_id: asset.id,
+            title: asset.title,
+            asset_type: asset.asset_type,
+            version_number: asset.version_number,
+            format,
+            filename,
+            bucket: signedInfo.bucket,
+            storage_path: signedInfo.path,
+            signed_url: signedInfo.signedUrl,
+            expires_in_seconds: signedInfo.expiresInSeconds,
+        };
+    }
+
     return {
         listUserAssets,
         getAssetById,
@@ -285,6 +426,7 @@ export function createAssetService({ db = supabaseAdmin } = {}) {
         listAssetVersions,
         createAssetRevision,
         getPublishedPortfolioById,
+        getAssetDownloadUrl,
     };
 }
 

@@ -1,10 +1,14 @@
 import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import { createPdfService } from './pdfService.js';
-import { createStorageService } from './storageService.js';
+import { buildExportFilename, createStorageService } from './storageService.js';
 import { createPlanService } from './planService.js';
 import { createEmailService } from './emailService.js';
-import { createApprovalGuard } from './approvalGuard.js';
+import { 
+    createApprovalGuard, 
+    getActionTimestampInfo,
+} from './approvalGuard.js';
+import { recordActivityLog } from './activityLogService.js';
 
 export function createExecutionService({
     db = supabaseAdmin,
@@ -13,10 +17,43 @@ export function createExecutionService({
     planSvc = createPlanService({ db }),
     emailSvc = createEmailService(),
     guardSvc = createApprovalGuard({ db, planSvc }),
+    activityLogWriter = (payload) => recordActivityLog(payload, db),
 } = {}) {
+    async function writeExecutionActivityLog({
+        userId,
+        approval,
+        asset,
+        stepOrder,
+        toolName,
+        defaultApprovalLevel,
+        status,
+        inputSummary = null,
+        outputSummary = null,
+        errorDetail = null,
+    }) {
+        try {
+            await activityLogWriter({
+                user_id: userId,
+                business_plan_id: asset?.business_plan_id ?? null,
+                approval_request_id: approval?.id ?? null,
+                step_order: stepOrder,
+                tool_name: toolName,
+                approval_level: approval?.approval_level ?? defaultApprovalLevel,
+                status,
+                retry_count: 0,
+                model_used: null,
+                input_summary: inputSummary,
+                output_summary: outputSummary,
+                error_detail: errorDetail,
+            });
+        } catch (logErr) {
+            console.error('[ActivityLog] Gagal mencatat log eksekusi:', logErr?.message ?? logErr);
+        }
+    }
+
     /**
     * Helper internal: membuat baris external_actions berstatus 'pending'
-    * atau mereset baris 'failed' sebelumnya agar aman untuk retry.
+    * atau mengambil alih baris 'failed' / stale-'pending' secara bersyarat (anti race condition).
     */
     async function beginExternalActionLog({
         userId,
@@ -32,7 +69,7 @@ export function createExecutionService({
                 : null;
 
         if (previousFailedAction) {
-            const { data, error } = await db
+            let query = db
                 .from('external_actions')
                 .update({
                     business_asset_id: businessAssetId,
@@ -43,11 +80,36 @@ export function createExecutionService({
                     exported_file_url: null,
                     error_message: null,
                     executed_at: null,
+                    updated_at: new Date().toISOString(),
                 })
                 .eq('id', previousFailedAction.id)
-                .eq('user_id', userId)
-                .select('*')
-                .single();
+                .eq('user_id', userId);
+
+            if (previousFailedAction.execution_status === 'pending') {
+                const tsInfo = getActionTimestampInfo(previousFailedAction);
+                if (!tsInfo.field || !Number.isFinite(tsInfo.ms)) {
+                    throw new AppError(
+                        'Eksekusi untuk permintaan persetujuan ini sedang berlangsung',
+                        {
+                            statusCode: 409,
+                            code: 'ACTION_IN_PROGRESS',
+                        }
+                    );
+                }
+
+                query = query.eq('execution_status', 'pending');
+                if (tsInfo.field === 'updated_at') {
+                    query = query.eq('updated_at', tsInfo.value);
+                } else {
+                    query = query
+                        .is('updated_at', null)
+                        .eq('created_at', tsInfo.value);
+                }
+            } else {
+                query = query.eq('execution_status', 'failed');
+            }
+
+            const { data, error } = await query.select('*').maybeSingle();
 
             if (error) {
                 throw new AppError('Gagal memperbarui log percobaan ulang aksi eksternal', {
@@ -56,6 +118,17 @@ export function createExecutionService({
                     details: error.message,
                 });
             }
+
+            if (!data) {
+                throw new AppError(
+                    'Eksekusi untuk permintaan persetujuan ini sedang berlangsung atau statusnya sudah berubah',
+                    {
+                        statusCode: 409,
+                        code: 'ACTION_IN_PROGRESS',
+                    }
+                );
+            }
+
             return data;
         }
 
@@ -74,6 +147,16 @@ export function createExecutionService({
             .single();
 
         if (error) {
+            if (error.code === '23505') {
+                throw new AppError(
+                    'Eksekusi untuk permintaan persetujuan ini sedang berlangsung atau sudah tercatat',
+                    {
+                        statusCode: 409,
+                        code: 'ACTION_IN_PROGRESS',
+                        details: error.message,
+                    }
+                );
+            }
             throw new AppError('Gagal mencatat inisialisasi aksi eksternal', {
                 statusCode: 500,
                 code: 'EXTERNAL_ACTION_INSERT_ERROR',
@@ -177,6 +260,12 @@ export function createExecutionService({
                 contentType = 'text/html; charset=utf-8';
             }
 
+            const downloadFilename = buildExportFilename({
+                format: extension,
+                assetType: asset.asset_type,
+                versionNumber: asset.version_number ?? 1,
+            });
+
             const uploadResult = await storageSvc.uploadPrivateExport({
                 userId: user.id,
                 assetId: asset.id,
@@ -184,6 +273,7 @@ export function createExecutionService({
                 fileBuffer,
                 extension,
                 contentType,
+                downloadFilename,
             });
 
             const nextAssetStatus =
@@ -213,11 +303,35 @@ export function createExecutionService({
                 exportedFileUrl: uploadResult.path,
             });
 
+            await writeExecutionActivityLog({
+                userId: user.id,
+                approval,
+                asset: updatedAsset,
+                stepOrder: 6,
+                toolName: 'export_asset_file',
+                defaultApprovalLevel: 2,
+                status: 'success',
+                inputSummary: {
+                    asset_id: asset.id,
+                    asset_type: asset.asset_type,
+                    version_number: asset.version_number ?? 1,
+                },
+                outputSummary: {
+                    summary:
+                        asset.asset_type === 'proposal_pdf'
+                            ? 'Proposal PDF berhasil diekspor ke penyimpanan privat.'
+                            : 'Portofolio HTML berhasil diekspor ke penyimpanan privat.',
+                    format: extension,
+                    bucket: uploadResult.bucket,
+                },
+            });
+
             return {
                 external_action: completedLog,
                 asset: updatedAsset,
                 download: {
                     format: extension,
+                    filename: uploadResult.filename ?? downloadFilename,
                     bucket: uploadResult.bucket,
                     storage_path: uploadResult.path,
                     signed_url: uploadResult.signedUrl,
@@ -229,6 +343,22 @@ export function createExecutionService({
                 status: 'failed',
                 errorMessage: err.message,
             }).catch(() => {});
+
+            await writeExecutionActivityLog({
+                userId: user.id,
+                approval,
+                asset,
+                stepOrder: 6,
+                toolName: 'export_asset_file',
+                defaultApprovalLevel: 2,
+                status: 'failed',
+                inputSummary: {
+                    asset_id: asset.id,
+                    asset_type: asset.asset_type,
+                    version_number: asset.version_number ?? 1,
+                },
+                errorDetail: err.message,
+            });
 
             throw err;
         }
@@ -279,7 +409,7 @@ export function createExecutionService({
                 : null;
             const viewerUrl = normalizedBaseUrl
                 ? `${normalizedBaseUrl}/api/public/portfolios/${asset.id}`
-                : uploadResult.publicUrl;
+                : `/api/public/portfolios/${asset.id}`;
 
             const { data: updatedAsset, error: assetUpdateErr } = await db
                 .from('business_assets')
@@ -305,6 +435,25 @@ export function createExecutionService({
                 publishedUrl: viewerUrl,
             });
 
+            await writeExecutionActivityLog({
+                userId: user.id,
+                approval,
+                asset: updatedAsset,
+                stepOrder: 7,
+                toolName: 'publish_portfolio',
+                defaultApprovalLevel: 3,
+                status: 'success',
+                inputSummary: {
+                    asset_id: asset.id,
+                    asset_type: asset.asset_type,
+                    version_number: asset.version_number ?? 1,
+                },
+                outputSummary: {
+                    summary: 'Halaman portofolio berhasil dipublikasikan.',
+                    public_url: viewerUrl,
+                },
+            });
+
             return {
                 external_action: completedLog,
                 asset: updatedAsset,
@@ -312,7 +461,6 @@ export function createExecutionService({
                     bucket: uploadResult.bucket,
                     storage_path: uploadResult.path,
                     public_url: viewerUrl,
-                    storage_public_url: uploadResult.publicUrl,
                 },
             };
         } catch (err) {
@@ -320,6 +468,22 @@ export function createExecutionService({
                 status: 'failed',
                 errorMessage: err.message,
             }).catch(() => {});
+
+            await writeExecutionActivityLog({
+                userId: user.id,
+                approval,
+                asset,
+                stepOrder: 7,
+                toolName: 'publish_portfolio',
+                defaultApprovalLevel: 3,
+                status: 'failed',
+                inputSummary: {
+                    asset_id: asset.id,
+                    asset_type: asset.asset_type,
+                    version_number: asset.version_number ?? 1,
+                },
+                errorDetail: err.message,
+            });
 
             throw err;
         }
@@ -425,6 +589,28 @@ export function createExecutionService({
                 status: 'success',
             });
 
+            await writeExecutionActivityLog({
+                userId: user.id,
+                approval,
+                asset: updatedAsset,
+                stepOrder: 8,
+                toolName: 'send_pitch_email',
+                defaultApprovalLevel: 3,
+                status: 'success',
+                inputSummary: {
+                    asset_id: asset.id,
+                    asset_type: asset.asset_type,
+                    version_number: asset.version_number ?? 1,
+                    is_demo_redirected: recipientInfo.isDemoMode,
+                },
+                outputSummary: {
+                    summary: 'Email penawaran berhasil dikirim.',
+                    provider: sendResult.provider,
+                    sandbox_simulated: sendResult.sandboxSimulated,
+                    is_demo_redirected: recipientInfo.isDemoMode,
+                },
+            });
+
             return {
                 external_action: completedLog,
                 asset: updatedAsset,
@@ -446,6 +632,23 @@ export function createExecutionService({
                 status: 'failed',
                 errorMessage: err.message,
             }).catch(() => {});
+
+            await writeExecutionActivityLog({
+                userId: user.id,
+                approval,
+                asset,
+                stepOrder: 8,
+                toolName: 'send_pitch_email',
+                defaultApprovalLevel: 3,
+                status: 'failed',
+                inputSummary: {
+                    asset_id: asset.id,
+                    asset_type: asset.asset_type,
+                    version_number: asset.version_number ?? 1,
+                    is_demo_redirected: recipientInfo.isDemoMode,
+                },
+                errorDetail: err.message,
+            });
 
             throw err;
         }

@@ -61,7 +61,7 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
         assert.ok(capturedRequest.body.textContent.includes('owner@kopilokal.id'));
     });
 
-    it('executePublishPortfolio mengunggah HTML ke bucket publik, mengubah status ke published, dan mencatat external_actions', async () => {
+    it('executePublishPortfolio mengunggah HTML ke bucket arsip dan mengarahkan public_url ke viewer publik, mengubah status ke published, dan mencatat external_actions', async () => {
         const htmlAsset = {
             id: assetId,
             business_plan_id: planId,
@@ -75,15 +75,26 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
         };
 
         const actionUpdates = [];
+        const activityLogs = [];
         let assetUpdatePayload = null;
 
         const mockDb = {
             from(table) {
                 let updatePayload = null;
+                let insertedActivityLog = null;
                 const builder = {
                     select() { return builder; },
                     eq() { return builder; },
-                    insert() { return builder; },
+                    insert(payload) {
+                        if (table === 'agent_activity_logs') {
+                            insertedActivityLog = {
+                                id: `log-pub-${activityLogs.length + 1}`,
+                                ...payload,
+                            };
+                            activityLogs.push(insertedActivityLog);
+                        }
+                        return builder;
+                    },
                     update(payload) {
                         updatePayload = payload;
                         if (table === 'external_actions') {
@@ -104,6 +115,9 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
                                 },
                                 error: null,
                             });
+                        }
+                        if (table === 'agent_activity_logs') {
+                            return Promise.resolve({ data: insertedActivityLog, error: null });
                         }
                         return Promise.resolve({
                             data: { ...htmlAsset, ...assetUpdatePayload },
@@ -143,9 +157,21 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
             },
         });
 
+        const expectedViewerUrl = `/api/public/portfolios/${assetId}`;
+
         assert.equal(result.asset.status, 'published');
-        assert.ok(result.published.public_url.includes('/published-portfolios/'));
+        assert.equal(result.asset.file_url, expectedViewerUrl);
+        assert.equal(result.published.bucket, 'published-portfolios');
+        assert.equal(result.published.storage_path, `${demoUser.id}/${assetId}-v1-170000.html`);
+        assert.equal(result.published.public_url, expectedViewerUrl);
+        assert.equal('storage_public_url' in result.published, false);
+        assert.equal(actionUpdates.at(-1).published_url, expectedViewerUrl);
         assert.equal(actionUpdates.at(-1).execution_status, 'success');
+        assert.equal(activityLogs.length, 1);
+        assert.equal(activityLogs[0].tool_name, 'publish_portfolio');
+        assert.equal(activityLogs[0].approval_level, 3);
+        assert.equal(activityLogs[0].step_order, 7);
+        assert.equal(activityLogs[0].status, 'success');
     });
 
     it('executeSendPitchEmail membelokkan penerima ke DEMO_TEST_EMAIL untuk akun demo dan mencatat ke external_actions', async () => {
@@ -163,15 +189,25 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
 
         let insertedActionPayload = null;
         const actionUpdates = [];
+        const activityLogs = [];
 
         const mockDb = {
             from(table) {
                 let updatePayload = null;
+                let insertedActivityLog = null;
                 const builder = {
                     select() { return builder; },
                     eq() { return builder; },
                     insert(payload) {
-                        insertedActionPayload = payload;
+                        if (table === 'external_actions') {
+                            insertedActionPayload = payload;
+                        } else if (table === 'agent_activity_logs') {
+                            insertedActivityLog = {
+                                id: `log-mail-${activityLogs.length + 1}`,
+                                ...payload,
+                            };
+                            activityLogs.push(insertedActivityLog);
+                        }
                         return builder;
                     },
                     update(payload) {
@@ -191,6 +227,9 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
                                 },
                                 error: null,
                             });
+                        }
+                        if (table === 'agent_activity_logs') {
+                            return Promise.resolve({ data: insertedActivityLog, error: null });
                         }
                         return Promise.resolve({
                             data: { ...pitchAsset, ...updatePayload },
@@ -256,6 +295,11 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
         assert.equal(result.delivery.recipient_email, 'raka+demo@gmail.com');
         assert.equal(result.delivery.remaining_daily_quota, 3);
         assert.equal(actionUpdates.at(-1).execution_status, 'success');
+        assert.equal(activityLogs.length, 1);
+        assert.equal(activityLogs[0].tool_name, 'send_pitch_email');
+        assert.equal(activityLogs[0].approval_level, 3);
+        assert.equal(activityLogs[0].step_order, 8);
+        assert.equal(activityLogs[0].status, 'success');
     });
 
     it('executeSendPitchEmail langsung menolak 429 tanpa memanggil Brevo jika kuota harian habis', async () => {
