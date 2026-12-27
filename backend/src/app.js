@@ -20,9 +20,17 @@ import { sendSuccess } from './utils/apiResponse.js';
 
 const app = express();
 
+// 0. Percayai 1 hop reverse proxy (Render) agar req.ip membaca IP asli pengguna
+app.set('trust proxy', 1);
+
 // 1. Security & Body Parsing Middlewares
 app.use(helmet());
-app.use(cors({ origin: env.CORS_ORIGIN }));
+app.use(
+  cors({
+    origin: env.CORS_ORIGIN,
+    exposedHeaders: ['Retry-After'],
+  })
+);
 app.use(express.json({ limit: '1mb' }));
 
 // 2. Health Check Endpoint (Publik)

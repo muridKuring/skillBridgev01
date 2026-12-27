@@ -34,7 +34,7 @@ export const createApprovalBodySchema = z
             !data.action_metadata?.recipient_email
         ) {
             ctx.addIssue({
-                code: z.ZodIssueCode.custom,
+                code: 'custom',
                 path: ['action_metadata', 'recipient_email'],
                 message:
                     'action_metadata.recipient_email wajib diisi saat mengajukan send_pitch_email',
@@ -73,7 +73,7 @@ export const decideApprovalBodySchema = z
             (!data.revision_notes || data.revision_notes.length < 5)
         ) {
             ctx.addIssue({
-                code: z.ZodIssueCode.custom,
+                code: 'custom',
                 path: ['revision_notes'],
                 message:
                     'revision_notes wajib diisi minimal 5 karakter saat meminta revisi',

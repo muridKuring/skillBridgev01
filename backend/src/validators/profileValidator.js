@@ -40,14 +40,10 @@ export const createSkillSchema = z.object({
   skill_name: z.string().trim().min(1, 'Nama keterampilan wajib diisi').max(150),
   category: z.string().trim().min(1, 'Kategori keterampilan wajib diisi').max(100),
   proficiency_level: z.enum(['beginner', 'intermediate', 'advanced'], {
-    errorMap: () => ({
-      message: 'proficiency_level harus salah satu dari: beginner, intermediate, advanced',
-    }),
+    error: 'proficiency_level harus salah satu dari: beginner, intermediate, advanced',
   }),
   interest_level: z.enum(['low', 'medium', 'high'], {
-    errorMap: () => ({
-      message: 'interest_level harus salah satu dari: low, medium, high',
-    }),
+    error: 'interest_level harus salah satu dari: low, medium, high',
   }),
   sample_projects: z.array(sampleProjectSchema).max(20).default([]),
 });
