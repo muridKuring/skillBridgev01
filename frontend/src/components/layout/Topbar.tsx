@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApprovalNotifications } from '../../hooks/useApprovals';
 import { useClickOutside } from '../../hooks/useClickOutside';
@@ -30,6 +30,15 @@ export default function Topbar({
   const close = useCallback(() => setOpen(false), []);
   const bellRef = useClickOutside<HTMLDivElement>(close, open);
   const notifications = useApprovalNotifications();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, close]);
 
   return (
     <header
@@ -76,6 +85,7 @@ export default function Topbar({
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
+            aria-controls="approval-notifications-panel"
             aria-label={
               pending > 0
                 ? `Notifikasi, ${pending} perlu aksi`
@@ -92,8 +102,11 @@ export default function Topbar({
           </button>
 
           {open && (
-            <div className="sb-rise absolute right-0 mt-2 w-72 max-w-[85vw] rounded-xl border-2 border-slate-900 bg-white shadow-[4px_4px_0px_#0f172a] overflow-hidden">
-              <p className="px-4 py-2.5 border-b-2 border-slate-900 text-sm font-extrabold">
+            <div
+              id="approval-notifications-panel"
+              className="sb-rise absolute right-0 mt-2 flex max-h-[min(70vh,32rem)] w-72 max-w-[85vw] flex-col overflow-hidden rounded-xl border-2 border-slate-900 bg-white shadow-[4px_4px_0px_#0f172a]"
+            >
+              <p className="shrink-0 border-b-2 border-slate-900 px-4 py-2.5 text-sm font-extrabold">
                 Notifikasi
               </p>
               {notifications.length === 0 ? (
@@ -101,7 +114,7 @@ export default function Topbar({
                   Belum ada pengajuan persetujuan atau hasil eksekusi.
                 </p>
               ) : (
-                <ul className="divide-y divide-slate-200">
+                <ul className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain">
                   {notifications.map((n) => (
                     <li key={n.id}>
                       <Link
@@ -126,7 +139,7 @@ export default function Topbar({
               <Link
                 to="/approval-center"
                 onClick={close}
-                className="block px-4 py-2.5 border-t-2 border-slate-900 bg-[#FAF6EE] text-center text-xs font-extrabold hover:bg-[#FFD600] transition-colors"
+                className="block shrink-0 border-t-2 border-slate-900 bg-[#FAF6EE] px-4 py-2.5 text-center text-xs font-extrabold transition-colors hover:bg-[#FFD600]"
               >
                 Buka Pusat Persetujuan →
               </Link>

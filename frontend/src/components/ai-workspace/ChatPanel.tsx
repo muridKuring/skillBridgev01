@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { QUICK_PROMPTS } from '../../data/agentData';
 import { paths } from '../../routes/paths';
@@ -7,6 +7,7 @@ import type {
   ChatMessage,
   ExecutionStep,
   RerunWorkflowKind,
+  WorkflowConfirmation,
   WorkflowKind,
 } from '../../types/agent';
 import { cn } from '../../utils/cn';
@@ -29,7 +30,15 @@ interface ChatPanelProps {
   logsError?: string | null;
   onRefreshLogs?: () => void;
   activeWorkflow?: WorkflowKind | null;
-  onRunWorkflow?: (kind: RerunWorkflowKind, note?: string) => void;
+  onRunWorkflow?: (
+    kind: RerunWorkflowKind,
+    note?: string,
+    retryId?: string,
+    rerun?: boolean,
+  ) => void;
+  pendingWorkflow?: WorkflowConfirmation | null;
+  onConfirmWorkflow?: (note?: string) => void;
+  onCancelWorkflow?: () => void;
   loadingWorkflowState?: boolean;
   profileReady?: boolean;
   profileBlockReason?: string | null;
@@ -67,6 +76,9 @@ export default function ChatPanel({
   onRefreshLogs,
   activeWorkflow = null,
   onRunWorkflow,
+  pendingWorkflow = null,
+  onConfirmWorkflow,
+  onCancelWorkflow,
   loadingWorkflowState = false,
   profileReady = false,
   profileBlockReason = null,
@@ -78,7 +90,6 @@ export default function ChatPanel({
   totalAssetsCount = 0,
 }: ChatPanelProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  const [rerunKind, setRerunKind] = useState<RerunWorkflowKind | null>(null);
 
   useEffect(() => {
     const el = listRef.current;
@@ -174,11 +185,7 @@ export default function ChatPanel({
 
   const handleWorkflowClick = (item: WorkflowCardMeta) => {
     if (!onRunWorkflow || typing || !item.canRun) return;
-    if (item.completed) {
-      setRerunKind(item.kind);
-      return;
-    }
-    onRunWorkflow(item.kind);
+    onRunWorkflow(item.kind, undefined, undefined, item.completed);
   };
 
   return (
@@ -188,13 +195,13 @@ export default function ChatPanel({
       aria-label="Percakapan dengan agen"
     >
       {onRunWorkflow && (
-        <div className="space-y-2.5 rounded-xl border-2 border-slate-900 bg-[#FAF6EE] p-3">
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">
+            <h3 className="text-sm font-extrabold tracking-tight text-slate-950">
               Alur Kerja Agen
-            </span>
-            <span className="text-[11px] font-semibold text-slate-600">
-              Status diambil langsung dari data server
+            </h3>
+            <span className="text-xs font-medium text-slate-500">
+              Status diperbarui otomatis
             </span>
           </div>
 
@@ -210,19 +217,19 @@ export default function ChatPanel({
                   : item.idleLabel;
 
               const buttonTone = isRunning
-                ? 'bg-[#0A84FF] text-white shadow-[2px_2px_0px_#0f172a]'
+                ? 'bg-[#0A84FF] text-white shadow-sm'
                 : !item.canRun
-                  ? 'bg-slate-200 text-slate-600 shadow-none'
+                  ? 'bg-slate-100 text-slate-500 shadow-none'
                   : item.completed
-                    ? 'bg-emerald-100 text-emerald-950 shadow-[2px_2px_0px_#0f172a] hover:bg-emerald-200'
+                    ? 'bg-emerald-50 text-emerald-950 shadow-sm hover:bg-emerald-100'
                     : item.isNext
-                      ? 'bg-[#FFD600] text-slate-950 shadow-[2px_2px_0px_#0f172a] hover:bg-yellow-400'
-                      : 'bg-white text-slate-950 shadow-[2px_2px_0px_#0f172a] hover:bg-[#FFF7CC]';
+                      ? 'bg-[#FFF7CC] text-slate-950 shadow-sm hover:bg-[#FFED99]'
+                      : 'bg-white text-slate-950 shadow-sm hover:bg-slate-50';
 
               return (
                 <div
                   key={item.kind}
-                  className="flex flex-col rounded-lg border-2 border-slate-900 bg-white p-2.5"
+                  className="flex flex-col rounded-lg border border-slate-200 bg-white p-2.5"
                 >
                   <button
                     type="button"
@@ -230,7 +237,7 @@ export default function ChatPanel({
                     aria-describedby={reasonId}
                     onClick={() => handleWorkflowClick(item)}
                     className={cn(
-                      'inline-flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-slate-900 px-2.5 py-2 text-xs font-extrabold transition-colors',
+                      'inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] focus-visible:ring-offset-2',
                       disabled ? 'cursor-not-allowed' : 'cursor-pointer',
                       buttonTone,
                     )}
@@ -252,7 +259,7 @@ export default function ChatPanel({
 
                   <p
                     id={reasonId}
-                    className="mt-2 text-[11px] leading-snug text-slate-700"
+                    className="mt-2 text-xs leading-relaxed text-slate-600"
                   >
                     {item.reason}
                   </p>
@@ -260,7 +267,7 @@ export default function ChatPanel({
                   {item.linkTo && item.linkLabel && (
                     <Link
                       to={item.linkTo}
-                      className="mt-1.5 text-[11px] font-extrabold text-[#0A5EC2] underline underline-offset-2 hover:text-slate-950"
+                      className="mt-1.5 inline-flex text-xs font-bold text-[#0A5EC2] underline underline-offset-2 hover:text-slate-950"
                     >
                       {item.linkLabel}
                     </Link>
@@ -276,7 +283,8 @@ export default function ChatPanel({
         ref={listRef}
         role="log"
         aria-live="polite"
-        className="flex max-h-72 flex-col gap-3 overflow-y-auto pr-1 sm:max-h-80"
+        aria-label="Riwayat percakapan"
+        className="flex min-h-40 max-h-72 flex-col gap-3 overflow-y-auto rounded-xl border border-slate-200 bg-[#FCFBF8] p-3 sm:min-h-48 sm:max-h-80 sm:p-4"
       >
         {messages.map((m) => (
           <ChatBubble key={m.id} role={m.role} text={m.text} />
@@ -296,16 +304,16 @@ export default function ChatPanel({
       />
       <ChatInput disabled={typing} prompts={QUICK_PROMPTS} onSend={onSend} />
 
-      {rerunKind && onRunWorkflow && (
+      {pendingWorkflow && onConfirmWorkflow && onCancelWorkflow && (
         <WorkflowRerunModal
-          key={rerunKind}
-          kind={rerunKind}
+          key={`${pendingWorkflow.kind}:${pendingWorkflow.rerun}`}
+          kind={pendingWorkflow.kind}
+          rerun={pendingWorkflow.rerun}
+          initialNote={pendingWorkflow.note}
           busy={activeWorkflow !== null}
-          onClose={() => setRerunKind(null)}
+          onClose={onCancelWorkflow}
           onConfirm={(note) => {
-            const target = rerunKind;
-            setRerunKind(null);
-            onRunWorkflow(target, note);
+            onConfirmWorkflow(note);
           }}
         />
       )}

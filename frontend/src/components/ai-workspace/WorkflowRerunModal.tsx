@@ -7,36 +7,58 @@ const MAX_NOTE_LENGTH = 500;
 
 const RERUN_META: Record<
     RerunWorkflowKind,
-    { title: string; detail: string; placeholder: string; confirmLabel: string }
+    {
+        runTitle: string;
+        rerunTitle: string;
+        runDetail: string;
+        rerunDetail: string;
+        placeholder: string;
+        runConfirmLabel: string;
+        rerunConfirmLabel: string;
+    }
 > = {
     skill_opportunity: {
-        title: 'Jalankan ulang Analisis & Riset?',
-        detail:
+        runTitle: 'Jalankan Analisis & Riset?',
+        rerunTitle: 'Jalankan ulang Analisis & Riset?',
+        runDetail:
+            'Agen akan membaca Profil Skill tersimpan, menganalisis kekuatanmu, lalu meriset peluang yang relevan.',
+        rerunDetail:
             'Agen akan membaca ulang Profil Skill yang tersimpan saat ini, lalu menyusun analisis dan 3–5 peluang baru.',
         placeholder:
             'Contoh: Fokuskan riset peluang pada UMKM kuliner atau jasa lokal sekitar.',
-        confirmLabel: 'Jalankan Ulang',
+        runConfirmLabel: 'Jalankan Analisis',
+        rerunConfirmLabel: 'Jalankan Ulang',
     },
     business_plan: {
-        title: 'Susun ulang Rencana Bisnis?',
-        detail:
+        runTitle: 'Susun Rencana Bisnis?',
+        rerunTitle: 'Susun ulang Rencana Bisnis?',
+        runDetail:
+            'Agen akan menyusun rencana bisnis, daftar periksa, dan paket layanan untuk peluang yang sedang dipilih.',
+        rerunDetail:
             'Agen akan menyusun rencana bisnis, daftar periksa, dan paket layanan baru untuk peluang yang sedang dipilih.',
         placeholder:
             'Contoh: Utamakan paket harga terjangkau dengan pengerjaan maksimal 7 hari.',
-        confirmLabel: 'Susun Ulang',
+        runConfirmLabel: 'Susun Rencana',
+        rerunConfirmLabel: 'Susun Ulang',
     },
     asset_generation: {
-        title: 'Buat ulang Draf Aset Bisnis?',
-        detail:
+        runTitle: 'Buat Draf Aset Bisnis?',
+        rerunTitle: 'Buat ulang Draf Aset Bisnis?',
+        runDetail:
+            'Agen akan membuat draf portofolio HTML, proposal PDF, dan email penawaran berdasarkan rencana bisnis aktif.',
+        rerunDetail:
             'Agen akan membuat draf portofolio HTML, proposal PDF, dan email penawaran baru (eksekusi eksternal tetap menunggu persetujuanmu).',
         placeholder:
             'Contoh: Gunakan gaya bahasa formal-ramah dan tonjolkan portofolio responsif.',
-        confirmLabel: 'Buat Ulang',
+        runConfirmLabel: 'Buat Draf',
+        rerunConfirmLabel: 'Buat Ulang',
     },
 };
 
 interface WorkflowRerunModalProps {
     kind: RerunWorkflowKind;
+    rerun?: boolean;
+    initialNote?: string;
     busy?: boolean;
     onConfirm: (note?: string) => void;
     onClose: () => void;
@@ -44,18 +66,20 @@ interface WorkflowRerunModalProps {
 
 export default function WorkflowRerunModal({
     kind,
+    rerun = true,
+    initialNote = '',
     busy = false,
     onConfirm,
     onClose,
 }: WorkflowRerunModalProps) {
-    const [note, setNote] = useState('');
+    const [note, setNote] = useState(initialNote);
     const meta = RERUN_META[kind];
 
     return (
         <Modal
             open
             tone="yellow"
-            title={meta.title}
+            title={rerun ? meta.rerunTitle : meta.runTitle}
             onClose={busy ? () => undefined : onClose}
             footer={
                 <>
@@ -68,18 +92,22 @@ export default function WorkflowRerunModal({
                         disabled={busy}
                         onClick={() => onConfirm(note.trim() || undefined)}
                     >
-                        {meta.confirmLabel}
+                        {rerun ? meta.rerunConfirmLabel : meta.runConfirmLabel}
                     </Button>
                 </>
             }
         >
             <div className="space-y-4">
-                <p className="text-sm leading-relaxed text-slate-800">{meta.detail}</p>
+                <p className="text-sm leading-relaxed text-slate-800">
+                    {rerun ? meta.rerunDetail : meta.runDetail}
+                </p>
 
                 <p className="rounded-lg border-2 border-slate-900 bg-[#FFF7CC] px-3 py-2 text-xs font-bold leading-relaxed text-slate-900">
-                    Hasil terbaru akan menggantikan tampilan aktif saat ini, sementara
-                    riwayat analisis atau versi sebelumnya tetap tersimpan di database.
-                    Proses ini memakan waktu beberapa menit dan menggunakan kuota AI.
+                    {rerun
+                        ? 'Hasil baru akan memperbarui tampilan aktif; riwayat sebelumnya tetap tersimpan. '
+                        : ''}
+                    Proses ini dapat memakan waktu beberapa menit dan menggunakan kuota AI.
+                    Ekspor, publikasi, dan email tetap menunggu persetujuanmu.
                 </p>
 
                 <div>
@@ -88,7 +116,7 @@ export default function WorkflowRerunModal({
                             htmlFor={`rerun-note-${kind}`}
                             className="text-xs font-extrabold text-slate-950"
                         >
-                            Catatan fokus untuk percobaan ulang ini (opsional)
+                            Catatan tambahan untuk agen (opsional)
                         </label>
                         <span className="text-[11px] font-bold text-slate-500">
                             {note.trim().length}/{MAX_NOTE_LENGTH}

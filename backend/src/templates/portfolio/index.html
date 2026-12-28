@@ -76,12 +76,17 @@
                 ].filter((m) => m[2]);
 
                 const app = document.getElementById("app");
+                const main = el("main", { id: "konten-utama" });
                 app.replaceChildren(
-                    el("nav", {}, el("div", { className: "wrap bar" },
+                    el("a", { className: "skip-link", href: "#konten-utama", textContent: "Lewati ke konten utama" }),
+                    el("nav", { ariaLabel: "Navigasi utama" }, el("div", { className: "wrap bar" },
                         el("b", {}, accent(first.slice(0, 3)), first.slice(3)),
                         el("div", { className: "menu" }, ...menu.map((m) => jump(m[0], m[1]))),
                         showContact && jump("kontak", "Hubungi saya", "btn light")
                     )),
+                    main
+                );
+                main.append(
                     block("beranda", "hero",
                         el("div", {},
                             el("h1", {}, "Halo", el("br"), "Saya ", accent(first), el("br"), d.role),
@@ -96,15 +101,17 @@
                 );
 
                 if (showAbout) {
-                    app.append(block("tentang", "about", photo(), el("div", {},
+                    main.append(block("tentang", "about",
                         title("Tentang", "saya"),
-                        text("p", d.about),
-                        d.skills?.length && el("ul", { className: "skills" }, ...d.skills.map((s) => text("li", s)))
-                    )));
+                        el("div", { className: "about-copy" },
+                            text("p", d.about),
+                            d.skills?.length && el("ul", { className: "skills" }, ...d.skills.map((s) => text("li", s)))
+                        )
+                    ));
                 }
 
                 if (d.services?.length) {
-                    app.append(block("layanan", "list", title("Layanan", "saya"),
+                    main.append(block("layanan", "list", title("Layanan", "saya"),
                         el("div", { className: "grid" }, ...d.services.map((s) =>
                             el("article", {}, text("h3", s.name), text("p", s.detail), text("strong", s.price, "accent"))
                         ))
@@ -112,7 +119,7 @@
                 }
 
                 if (d.projects?.length) {
-                    app.append(block("karya", "list", title("Karya", "saya"),
+                    main.append(block("karya", "list", title("Karya", "saya"),
                         el("div", { className: "grid" }, ...d.projects.map((p) => {
                             const meta = [p.role, p.year].filter(Boolean).join(" · ");
                             return el("article", {},
@@ -144,7 +151,7 @@
                         const body = nama ? `${pesan}\n\n${nama}` : pesan;
                         location.href = `mailto:${d.email}?subject=${encodeURIComponent(subjek)}&body=${encodeURIComponent(body)}`;
                     });
-                    app.append(block("kontak", "contact", title("Hubungi", "saya"),
+                    main.append(block("kontak", "contact", title("Hubungi", "saya"),
                         d.email ? form : text("p", "Silakan pilih salah satu tautan kontak di bawah ini.", "contact-note")
                     ));
                 }

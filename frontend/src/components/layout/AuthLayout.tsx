@@ -30,7 +30,7 @@ function AuthTabs({ active }: { active: 'login' | 'register' }) {
   const base =
     'flex-1 text-center py-2.5 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB]';
   return (
-    <div className="flex rounded-full border-2 border-slate-900 overflow-hidden bg-white mb-5">
+    <div className="flex rounded-lg border-2 border-slate-900 overflow-hidden bg-white mb-5 shadow-[2px_2px_0px_#0f172a]">
       <Link
         to="/login"
         aria-current={active === 'login' ? 'page' : undefined}
@@ -90,7 +90,7 @@ function Arrow() {
 function BrandPanel() {
   return (
     <section
-      className={`bg-[#FFD600] border-2 border-slate-900 rounded-2xl ${SHADOW} p-6 sm:p-8 flex flex-col`}
+      className={`sb-rise bg-[#FFD600] border-2 border-slate-900 rounded-2xl ${SHADOW} p-6 sm:p-8 flex flex-col`}
     >
       <div className="flex items-center justify-between gap-3">
         <Logo />
@@ -190,7 +190,7 @@ export default function AuthLayout({ variant, title, subtitle, children, belowCa
       <div className="relative z-10 mx-auto max-w-6xl">
         <Link
           to="/"
-          className={`inline-block bg-white border-2 border-slate-900 rounded-lg px-4 py-2 text-xs font-bold text-slate-900 shadow-[3px_3px_0px_#0f172a] hover:bg-slate-50 active:translate-x-[1px] active:translate-y-[1px] transition-all`}
+          className={`inline-flex items-center gap-2 bg-white border-2 border-slate-900 rounded-lg px-4 py-2.5 text-xs font-bold text-slate-900 shadow-[3px_3px_0px_#0f172a] hover:-translate-y-0.5 hover:bg-slate-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all`}
         >
           ← Kembali ke Beranda
         </Link>
@@ -200,7 +200,7 @@ export default function AuthLayout({ variant, title, subtitle, children, belowCa
             <BrandPanel />
 
             <div className="flex flex-col gap-6">
-              <section className={`bg-white border-2 border-slate-900 rounded-2xl ${SHADOW} p-6 sm:p-7`}>
+              <section className={`sb-rise bg-white border-2 border-slate-900 rounded-2xl ${SHADOW} p-6 sm:p-7`}>
                 <h1 className="text-3xl font-extrabold tracking-tight text-slate-950 mb-5">{title}</h1>
                 <AuthTabs active="login" />
                 {children}
@@ -210,7 +210,7 @@ export default function AuthLayout({ variant, title, subtitle, children, belowCa
           </div>
         ) : (
           <div className="mt-8 mx-auto max-w-4xl pb-10">
-            <section className="bg-white border-2 border-slate-900 rounded-lg shadow-[6px_6px_0px_#0f172a] p-6 sm:p-9">
+            <section className="sb-rise bg-white border-2 border-slate-900 rounded-lg shadow-[6px_6px_0px_#0f172a] p-6 sm:p-9">
               <Logo />
               <h1 className="mt-6 text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-950">{title}</h1>
               {subtitle && <p className="mt-2 mb-5 text-sm text-slate-700">{subtitle}</p>}

@@ -24,6 +24,8 @@ import type {
   AgentWorkflowSummary,
   ChatMessage,
   RerunWorkflowKind,
+  WorkflowConfirmation,
+  WorkflowRunResult,
   WorkflowKind,
 } from '../types/agent';
 import type { BusinessAssetDTO } from '../types';
@@ -91,6 +93,8 @@ export function useAgentExecution() {
   const [logsAttempt, setLogsAttempt] = useState(0);
   const [activeWorkflow, setActiveWorkflow] = useState<WorkflowKind | null>(null);
   const [retryingStepId, setRetryingStepId] = useState<string | null>(null);
+  const [pendingWorkflow, setPendingWorkflow] =
+    useState<WorkflowConfirmation | null>(null);
 
   const [contextState, setContextState] = useState<ContextState>({
     userId,
@@ -289,57 +293,69 @@ export function useAgentExecution() {
     [messages, steps, tasks, activeWorkflow, logsLoaded],
   );
 
-  const runWorkflow = useCallback(
-    async (kind: RerunWorkflowKind, note?: string, retryId?: string) => {
-      if (activeWorkflow !== null) return;
+  const executeWorkflow = useCallback(
+    async (
+      kind: RerunWorkflowKind,
+      note?: string,
+      retryId?: string,
+    ): Promise<WorkflowRunResult> => {
+      if (activeWorkflow !== null) {
+        return { ok: false, message: 'Proses AI lain sedang berjalan.' };
+      }
 
       if (kind === 'skill_opportunity' && !profileReady) {
+        const message =
+          profileBlockReason ??
+          'Profil Skill belum lengkap. Lengkapi & simpan Profil Skill terlebih dahulu sebelum menjalankan Analisis & Riset Peluang.';
         appendMessages([
           {
             id: nextMessageId(),
             role: 'agent',
-            text:
-              profileBlockReason ??
-              'Profil Skill belum lengkap. Lengkapi & simpan Profil Skill terlebih dahulu sebelum menjalankan Analisis & Riset Peluang.',
+            text: message,
           },
         ]);
-        return;
+        return { ok: false, message };
       }
 
       if (kind === 'business_plan') {
         if (!summary?.latestAnalysisId) {
+          const message =
+            'Belum ada hasil analisis skill. Jalankan langkah "1. Analisis & Riset" terlebih dahulu sebelum menyusun Rencana Bisnis.';
           appendMessages([
             {
               id: nextMessageId(),
               role: 'agent',
-              text: 'Belum ada hasil analisis skill. Jalankan langkah "1. Analisis & Riset" terlebih dahulu sebelum menyusun Rencana Bisnis.',
+              text: message,
             },
           ]);
-          return;
+          return { ok: false, message };
         }
         if (!summary.selectedOpportunityId) {
+          const message =
+            'Belum ada peluang yang dipilih. Buka halaman Peluang dan pilih 1 peluang terlebih dahulu sebelum menyusun Rencana Bisnis.';
           appendMessages([
             {
               id: nextMessageId(),
               role: 'agent',
-              text: 'Belum ada peluang yang dipilih. Buka halaman Peluang dan pilih 1 peluang terlebih dahulu sebelum menyusun Rencana Bisnis.',
+              text: message,
             },
           ]);
-          return;
+          return { ok: false, message };
         }
       }
 
       if (kind === 'asset_generation' && !summary?.latestBusinessPlanId) {
+        const message = summary?.hasAnyBusinessPlan
+          ? 'Peluang yang sedang dipilih belum memiliki rencana bisnis aktif. Jalankan dulu langkah "2. Rencana Bisnis" untuk peluang tersebut.'
+          : 'Rencana bisnis aktif belum tersedia. Jalankan dulu langkah "2. Rencana Bisnis" sebelum membuat Draf Aset.';
         appendMessages([
           {
             id: nextMessageId(),
             role: 'agent',
-            text: summary?.hasAnyBusinessPlan
-              ? 'Peluang yang sedang dipilih belum memiliki rencana bisnis aktif. Jalankan dulu langkah "2. Rencana Bisnis" untuk peluang tersebut.'
-              : 'Rencana bisnis aktif belum tersedia. Jalankan dulu langkah "2. Rencana Bisnis" sebelum membuat Draf Aset.',
+            text: message,
           },
         ]);
-        return;
+        return { ok: false, message };
       }
 
       setActiveWorkflow(kind);
@@ -364,33 +380,43 @@ export function useAgentExecution() {
           });
         }
 
-        if (!isMountedRef.current || activeUserIdRef.current !== userId) return;
+        if (!isMountedRef.current || activeUserIdRef.current !== userId) {
+          return { ok: false, message: 'Halaman sudah ditinggalkan.' };
+        }
 
+        const message = summarizeWorkflowResult(kind, result);
         appendMessages([
           {
             id: nextMessageId(),
             role: 'agent',
-            text: summarizeWorkflowResult(kind, result),
+            text: message,
           },
         ]);
 
         // Segarkan konteks skill + snapshot DB + log aktivitas setelah alur kerja selesai
         const updatedContext = await skillService.load().catch(() => null);
-        if (!isMountedRef.current || activeUserIdRef.current !== userId) return;
+        if (!isMountedRef.current || activeUserIdRef.current !== userId) {
+          return { ok: false, message: 'Halaman sudah ditinggalkan.' };
+        }
         if (updatedContext) {
           setContextState({ userId, data: updatedContext, error: false });
         }
         await refreshTelemetry();
+        return { ok: true, message };
       } catch (err) {
-        if (!isMountedRef.current || activeUserIdRef.current !== userId) return;
+        const message = getErrorMessage(err);
+        if (!isMountedRef.current || activeUserIdRef.current !== userId) {
+          return { ok: false, message };
+        }
         appendMessages([
           {
             id: nextMessageId(),
             role: 'agent',
-            text: `Eksekusi gagal: ${getErrorMessage(err)}`,
+            text: `Eksekusi gagal: ${message}`,
           },
         ]);
         await refreshTelemetry();
+        return { ok: false, message };
       } finally {
         if (isMountedRef.current && activeUserIdRef.current === userId) {
           setActiveWorkflow(null);
@@ -408,6 +434,48 @@ export function useAgentExecution() {
       userId,
     ],
   );
+
+  const requestWorkflow = useCallback(
+    (
+      kind: RerunWorkflowKind,
+      note?: string,
+      retryId?: string,
+      rerun = false,
+    ) => {
+      if (activeWorkflow !== null || pendingWorkflow !== null) return;
+      setPendingWorkflow({ kind, note, retryId, rerun });
+    },
+    [activeWorkflow, pendingWorkflow],
+  );
+
+  const confirmWorkflow = useCallback(
+    async (note?: string): Promise<WorkflowRunResult> => {
+      const pending = pendingWorkflow;
+      if (!pending) {
+        return { ok: false, message: 'Tidak ada alur kerja yang menunggu konfirmasi.' };
+      }
+      setPendingWorkflow(null);
+      return executeWorkflow(
+        pending.kind,
+        note?.trim() || pending.note,
+        pending.retryId,
+      );
+    },
+    [executeWorkflow, pendingWorkflow],
+  );
+
+  const cancelWorkflow = useCallback(() => {
+    if (pendingWorkflow?.note) {
+      appendMessages([
+        {
+          id: nextMessageId(),
+          role: 'agent',
+          text: 'Oke, tidak jadi dijalankan. Belum ada perubahan yang dibuat.',
+        },
+      ]);
+    }
+    setPendingWorkflow(null);
+  }, [appendMessages, pendingWorkflow]);
 
   const runAssetRevision = useCallback(
     async ({
@@ -547,17 +615,32 @@ export function useAgentExecution() {
       }
 
       if (/(aset|portofolio|portfolio|proposal|pitch|draf|draft)/.test(lower)) {
-        void runWorkflow('asset_generation', text);
+        requestWorkflow(
+          'asset_generation',
+          text,
+          undefined,
+          Boolean(summary?.assetsForActivePlanCount),
+        );
         return;
       }
 
       if (/(rencana|plan|harga|paket|tarif|checklist|strategi)/.test(lower)) {
-        void runWorkflow('business_plan', text);
+        requestWorkflow(
+          'business_plan',
+          text,
+          undefined,
+          Boolean(summary?.latestBusinessPlanId),
+        );
         return;
       }
 
       if (/(analisis|riset|peluang|skill|ulang|retry|cari ide)/.test(lower)) {
-        void runWorkflow('skill_opportunity', text);
+        requestWorkflow(
+          'skill_opportunity',
+          text,
+          undefined,
+          Boolean(summary?.latestAnalysisId),
+        );
         return;
       }
 
@@ -569,7 +652,7 @@ export function useAgentExecution() {
         },
       ]);
     },
-    [activeWorkflow, appendMessages, refreshTelemetry, runWorkflow],
+    [activeWorkflow, appendMessages, refreshTelemetry, requestWorkflow, summary],
   );
 
   const retryStep = useCallback(
@@ -579,17 +662,17 @@ export function useAgentExecution() {
       if (!target || target.status !== 'failed') return;
 
       if (stepId === 's1' || stepId === 's2' || stepId === 's3') {
-        void runWorkflow('skill_opportunity', undefined, stepId);
+        requestWorkflow('skill_opportunity', undefined, stepId, true);
         return;
       }
 
       if (stepId === 's4') {
-        void runWorkflow('business_plan', undefined, stepId);
+        requestWorkflow('business_plan', undefined, stepId, true);
         return;
       }
 
       if (stepId === 's5') {
-        void runWorkflow('asset_generation', undefined, stepId);
+        requestWorkflow('asset_generation', undefined, stepId, true);
         return;
       }
 
@@ -601,7 +684,7 @@ export function useAgentExecution() {
         },
       ]);
     },
-    [activeWorkflow, appendMessages, runWorkflow, steps],
+    [activeWorkflow, appendMessages, requestWorkflow, steps],
   );
 
   const toggleTask = useCallback(
@@ -671,7 +754,10 @@ export function useAgentExecution() {
     currentTask,
     pendingApprovalsCount: summary?.pendingApprovalsCount ?? 0,
     send,
-    runWorkflow,
+    requestWorkflow,
+    pendingWorkflow,
+    confirmWorkflow,
+    cancelWorkflow,
     runAssetRevision,
     retryStep,
     toggleTask,

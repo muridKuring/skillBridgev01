@@ -17,6 +17,7 @@ import {
     type BusinessAssetDTO,
 } from '../../types/asset';
 import Button from '../ui/Button';
+import Modal from '../ui/Modal';
 import { CARD, riseStyle } from '../ui/Styles';
 
 const MIN_REVISION_NOTE = 5;
@@ -48,6 +49,7 @@ export default function AssetRevisionPanel({
     const [notes, setNotes] = useState(initialNote);
     const [notesError, setNotesError] = useState('');
     const [submitError, setSubmitError] = useState<string | null>(null);
+    const [confirmOpen, setConfirmOpen] = useState(false);
 
     const [asset, setAsset] = useState<BusinessAssetDTO | null>(null);
     const [loading, setLoading] = useState(true);
@@ -142,9 +144,16 @@ export default function AssetRevisionPanel({
         setNotesError('');
         setSubmitError(null);
 
+        setConfirmOpen(true);
+    };
+
+    const handleConfirmRevision = async () => {
+        if (!asset || busy) return;
+        setConfirmOpen(false);
+
         const res = await onRunRevision({
             assetId: asset.id,
-            revisionNotes: trimmed,
+            revisionNotes: notes.trim(),
         });
 
         if (!aliveRef.current) return;
@@ -378,6 +387,26 @@ export default function AssetRevisionPanel({
                     </div>
                 </div>
             ) : null}
+
+            <Modal
+                open={confirmOpen && Boolean(asset)}
+                title="Jalankan revisi aset?"
+                onClose={() => setConfirmOpen(false)}
+                footer={
+                    <>
+                        <Button onClick={() => setConfirmOpen(false)}>Batal</Button>
+                        <Button variant="primary" onClick={() => void handleConfirmRevision()}>
+                            Konfirmasi &amp; Jalankan
+                        </Button>
+                    </>
+                }
+            >
+                <p className="text-sm leading-relaxed text-slate-800">
+                    AI akan membuat draf versi baru untuk{' '}
+                    <strong className="text-slate-950">{asset?.title}</strong>. Versi sumber
+                    tidak akan ditimpa. Proses ini dapat memakan waktu beberapa menit.
+                </p>
+            </Modal>
         </section>
     );
 }

@@ -5,6 +5,7 @@ import AgentActivityPanel from '../../components/saved-projects/AgentActivityPan
 import ProjectCard from '../../components/saved-projects/ProjectCard';
 import VersionHistory from '../../components/saved-projects/VersionHistory';
 import { CONFIDENCE_LEVEL_LABELS, formatLabel } from '../../constants/labels';
+import { useToast } from '../../context/ToastContext.tsx';
 import { useAuth } from '../../context/useAuth';
 import { paths } from '../../routes/paths';
 import { agentService, getErrorMessage } from '../../services/agentService';
@@ -32,6 +33,7 @@ const initialSlice = <T,>(): SliceState<T> => ({
 
 export default function SavedProjectPage() {
   const { user } = useAuth();
+  const showToast = useToast();
   const userId = user?.id ?? '';
   const firstName = user?.fullName?.split(' ')[0] ?? 'Pengguna';
 
@@ -124,22 +126,25 @@ export default function SavedProjectPage() {
       .then((data) => {
         if (alive) {
           setProjectsState({ uid: userId, status: 'success', data, error: null });
+          showToast('Riwayat proyek berhasil diperbarui.', 'success');
         }
       })
       .catch((err) => {
         if (alive) {
+          const message = getErrorMessage(err);
           setProjectsState({
             uid: userId,
             status: 'error',
             data: null,
-            error: getErrorMessage(err),
+            error: message,
           });
+          showToast(`Riwayat proyek gagal dimuat: ${message}`, 'error');
         }
       });
     return () => {
       alive = false;
     };
-  }, [userId, projectsAttempt]);
+  }, [userId, projectsAttempt, showToast]);
 
   useEffect(() => {
     if (!userId || logsAttempt === 0) return;
@@ -149,22 +154,25 @@ export default function SavedProjectPage() {
       .then((data) => {
         if (alive) {
           setLogsState({ uid: userId, status: 'success', data, error: null });
+          showToast('Log aktivitas berhasil disegarkan.', 'success');
         }
       })
       .catch((err) => {
         if (alive) {
+          const message = getErrorMessage(err);
           setLogsState({
             uid: userId,
             status: 'error',
             data: null,
-            error: getErrorMessage(err),
+            error: message,
           });
+          showToast(`Log aktivitas gagal disegarkan: ${message}`, 'error');
         }
       });
     return () => {
       alive = false;
     };
-  }, [userId, logsAttempt]);
+  }, [userId, logsAttempt, showToast]);
 
   const retryProjects = useCallback(() => {
     setProjectsState({ uid: userId, status: 'loading', data: null, error: null });

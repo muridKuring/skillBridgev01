@@ -9,6 +9,17 @@ export type WorkflowKind =
 
 export type RerunWorkflowKind = Exclude<WorkflowKind, 'asset_revision'>;
 
+export interface WorkflowConfirmation {
+  kind: RerunWorkflowKind;
+  note?: string;
+  retryId?: string;
+  rerun: boolean;
+}
+
+export type WorkflowRunResult =
+  | { ok: true; message: string }
+  | { ok: false; message: string };
+
 export type ExternalStepState =
   | 'none'
   | 'superseded'

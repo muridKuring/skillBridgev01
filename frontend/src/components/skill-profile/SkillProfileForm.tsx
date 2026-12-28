@@ -31,9 +31,13 @@ import {
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
+import ComboboxInput from '../ui/ComboboxInput';
+import { Icon } from '../ui/Icons';
 import Input from '../ui/Input';
 import ProgressBar from '../ui/ProgressBar';
+import ApprovalModal from '../ui/ApprovalModal';
 import { paths } from '../../routes/paths';
+import { useToast } from '../../context/ToastContext.tsx';
 
 const INCOME_PRESETS = [500_000, 1_000_000, 1_500_000, 3_000_000, 5_000_000];
 const CONTACT_LABEL_PRESETS = [
@@ -69,6 +73,11 @@ interface SkillProfileFormProps {
   onSave: () => void;
 }
 
+type DeleteTarget =
+  | { kind: 'contact'; index: number; label: string }
+  | { kind: 'skill'; localKey: string; name: string }
+  | { kind: 'project'; skill: DraftSkillItem; index: number; title: string };
+
 export default function SkillProfileForm({
   draft,
   errors,
@@ -81,11 +90,19 @@ export default function SkillProfileForm({
   onChange,
   onSave,
 }: SkillProfileFormProps) {
+  const showToast = useToast();
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const isBusy = saving;
   const complete = completeness.percent === 100;
   const cleanPhotoUrl = draft.photo_url.trim();
+  const hasPublicData = Boolean(
+    draft.public_email.trim() ||
+      cleanPhotoUrl ||
+      draft.public_contacts.length,
+  );
+  const [publicDetailsOpen, setPublicDetailsOpen] = useState(hasPublicData);
   const showPhotoPreview =
     isValidHttpsUrl(cleanPhotoUrl) && failedPhotoUrl !== cleanPhotoUrl;
   const workspaceCtaLabel = hasAnalysis
@@ -165,12 +182,58 @@ export default function SkillProfileForm({
     });
   };
 
+  const confirmDelete = () => {
+    if (!deleteTarget || isBusy) return;
+    const deletedItem =
+      deleteTarget.kind === 'contact'
+        ? `Kontak “${deleteTarget.label}”`
+        : deleteTarget.kind === 'skill'
+          ? `Keahlian “${deleteTarget.name}”`
+          : `Contoh proyek “${deleteTarget.title}”`;
+    switch (deleteTarget.kind) {
+      case 'contact':
+        removeContact(deleteTarget.index);
+        break;
+      case 'skill':
+        removeSkill(deleteTarget.localKey);
+        break;
+      case 'project':
+        removeProject(deleteTarget.skill, deleteTarget.index);
+        break;
+    }
+    setDeleteTarget(null);
+    showToast(
+      `${deletedItem} dihapus dari formulir. Simpan Profil untuk menerapkan perubahan.`,
+      'info',
+    );
+  };
+
+  const deleteDialog = (() => {
+    if (!deleteTarget) return null;
+    switch (deleteTarget.kind) {
+      case 'contact':
+        return {
+          title: 'Hapus kontak publik?',
+          description: `Kontak “${deleteTarget.label}” akan dihapus dari profil.`,
+        };
+      case 'skill':
+        return {
+          title: 'Hapus keahlian?',
+          description: `Keahlian “${deleteTarget.name}” beserta semua contoh proyeknya akan dihapus dari profil.`,
+        };
+      case 'project':
+        return {
+          title: 'Hapus contoh proyek?',
+          description: `Contoh proyek “${deleteTarget.title}” akan dihapus dari keahlian “${deleteTarget.skill.skill_name || 'ini'}”.`,
+        };
+    }
+  })();
+
   return (
     <Card
-      title="Profil Skill"
-      eyebrow="01"
-      eyebrowInline
+      title="Data Profil & Keahlian"
       index={0}
+      className="border-t-[3px]"
       badge={
         <Badge tone={complete ? 'yellow' : 'neutral'}>
           {completeness.percent}% lengkap
@@ -186,7 +249,11 @@ export default function SkillProfileForm({
           />
           <p className="mt-1.5 text-xs text-slate-600" aria-live="polite">
             {complete
-              ? 'Profil lengkap. Simpan perubahan lalu jalankan analisis di Ruang Kerja AI.'
+              ? dirty
+                ? 'Profil lengkap. Simpan perubahan agar analisis menggunakan data terbaru.'
+                : hasAnalysis
+                  ? 'Profil tersimpan. Lihat hasil analisis di samping atau jalankan ulang di Ruang Kerja AI.'
+                  : 'Profil siap. Jalankan analisis di Ruang Kerja AI untuk melihat kekuatan dan peluang.'
               : `Lengkapi: ${completeness.missing.join(', ')}.`}
           </p>
         </div>
@@ -319,17 +386,34 @@ export default function SkillProfileForm({
         </div>
 
         {/* Identitas Publik Portofolio (Opsional) */}
-        <section className="space-y-4 border-t-2 border-slate-900 pt-5">
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-950">
-              Identitas Publik Portofolio (Opsional)
-            </h3>
-            <p className="text-xs text-slate-600">
-              Data ini dipakai langsung oleh AI saat menyusun portofolio agar
-              tidak mengarang foto, email, atau tautan kontak. Kosongkan jika
-              belum ingin ditampilkan.
-            </p>
-          </div>
+        <details
+          open={publicDetailsOpen}
+          onToggle={(event) => setPublicDetailsOpen(event.currentTarget.open)}
+          className="group space-y-4 border-t-2 border-slate-900 pt-5"
+        >
+          <summary className="flex cursor-pointer list-none items-start justify-between gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] focus-visible:ring-offset-2">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-950">
+                Identitas Publik Portofolio
+              </h3>
+              <p className="text-xs text-slate-600">
+                Opsional — isi hanya jika ingin ditampilkan di portofolio.
+              </p>
+            </div>
+            <span className="flex shrink-0 items-center gap-2 pt-0.5 text-[11px] font-bold text-slate-600">
+              {hasPublicData && 'Terisi'}
+              <Icon
+                name="chevron"
+                className="h-4 w-4 transition-transform group-open:rotate-180"
+              />
+            </span>
+          </summary>
+
+          <p className="text-xs leading-relaxed text-slate-600">
+            Data ini dipakai langsung oleh AI saat menyusun portofolio agar
+            tidak mengarang foto, email, atau tautan kontak. Kosongkan jika
+            belum ingin ditampilkan.
+          </p>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -441,11 +525,10 @@ export default function SkillProfileForm({
               <div className="space-y-2">
                 {draft.public_contacts.map((contact, cIdx) => {
                   const cErr = errors.publicContactItems?.[cIdx];
-                  const datalistId = `contact-labels-${cIdx}`;
                   return (
                     <div
                       key={`contact-${cIdx}`}
-                      className="rounded-lg border-2 border-slate-900 bg-[#FAF6EE] p-3"
+                      className="rounded-lg border border-slate-200 bg-slate-50 p-3"
                     >
                       <div className="grid gap-2.5 sm:grid-cols-[180px_1fr_auto] sm:items-start">
                         <div>
@@ -455,28 +538,20 @@ export default function SkillProfileForm({
                           >
                             Label kontak #{cIdx + 1}
                           </label>
-                          <input
+                          <ComboboxInput
                             id={`sp-contact-label-${cIdx}`}
-                            list={datalistId}
-                            type="text"
+                            label={`Label kontak #${cIdx + 1}`}
+                            options={CONTACT_LABEL_PRESETS}
                             maxLength={50}
                             disabled={isBusy}
                             value={contact.label}
-                            onChange={(e) =>
-                              updateContact(cIdx, { label: e.target.value })
+                            onChange={(label) =>
+                              updateContact(cIdx, { label })
                             }
                             placeholder="Label (mis. WhatsApp)"
-                            aria-invalid={Boolean(cErr?.label) || undefined}
-                            className={cn(
-                              FIELD_INPUT_CLASS,
-                              cErr?.label && 'border-red-600',
-                            )}
+                            invalid={Boolean(cErr?.label)}
+                            className={cn(FIELD_INPUT_CLASS, cErr?.label && 'border-red-600')}
                           />
-                          <datalist id={datalistId}>
-                            {CONTACT_LABEL_PRESETS.map((preset) => (
-                              <option key={preset} value={preset} />
-                            ))}
-                          </datalist>
                           {cErr?.label && (
                             <p className="mt-0.5 text-[11px] font-bold text-red-700">
                               {cErr.label}
@@ -517,7 +592,14 @@ export default function SkillProfileForm({
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => removeContact(cIdx)}
+                          aria-label={`Hapus kontak ${contact.label.trim() || `#${cIdx + 1}`}`}
+                          onClick={() =>
+                            setDeleteTarget({
+                              kind: 'contact',
+                              index: cIdx,
+                              label: contact.label.trim() || `Kontak #${cIdx + 1}`,
+                            })
+                          }
                           className="cursor-pointer rounded-md border-2 border-slate-900 bg-white px-2.5 py-2 text-[11px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
                         >
                           Hapus
@@ -529,7 +611,7 @@ export default function SkillProfileForm({
               </div>
             )}
           </div>
-        </section>
+        </details>
 
         {/* Daftar Keahlian Terstruktur */}
         <section className="space-y-3 border-t-2 border-slate-900 pt-5">
@@ -573,11 +655,10 @@ export default function SkillProfileForm({
             <div className="space-y-4">
               {draft.skills.map((skill, idx) => {
                 const sErr = errors.skillItems?.[skill.localKey];
-                const datalistId = `skill-categories-${skill.localKey}`;
                 return (
                   <div
                     key={skill.localKey}
-                    className="rounded-xl border-2 border-slate-900 bg-[#FAF6EE] p-4 shadow-[3px_3px_0px_#0f172a]"
+                    className="rounded-xl border border-slate-200 bg-slate-50 p-4"
                   >
                     <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-300 pb-2">
                       <span className="text-xs font-extrabold text-slate-900">
@@ -587,7 +668,14 @@ export default function SkillProfileForm({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => removeSkill(skill.localKey)}
+                        aria-label={`Hapus keahlian ${skill.skill_name.trim() || `#${idx + 1}`}`}
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: 'skill',
+                            localKey: skill.localKey,
+                            name: skill.skill_name.trim() || `Keahlian #${idx + 1}`,
+                          })
+                        }
                         className="cursor-pointer rounded-md border-2 border-slate-900 bg-white px-2.5 py-0.5 text-[11px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
                       >
                         Hapus
@@ -633,29 +721,22 @@ export default function SkillProfileForm({
                         >
                           Kategori
                         </label>
-                        <input
+                        <ComboboxInput
                           id={`skill-cat-${skill.localKey}`}
-                          list={datalistId}
-                          type="text"
+                          label={`Kategori keahlian #${idx + 1}`}
+                          options={SKILL_CATEGORIES}
                           maxLength={100}
                           disabled={isBusy}
                           value={skill.category}
-                          onChange={(e) =>
+                          onChange={(category) =>
                             updateSkill(skill.localKey, {
-                              category: e.target.value,
+                              category,
                             })
                           }
                           placeholder="Pilih atau tulis kategori"
-                          className={cn(
-                            FIELD_INPUT_CLASS,
-                            sErr?.category && 'border-red-600',
-                          )}
+                          invalid={Boolean(sErr?.category)}
+                          className={cn(FIELD_INPUT_CLASS, sErr?.category && 'border-red-600')}
                         />
-                        <datalist id={datalistId}>
-                          {SKILL_CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat} />
-                          ))}
-                        </datalist>
                         {sErr?.category && (
                           <p className="mt-1 text-xs font-bold text-red-700">
                             {sErr.category}
@@ -763,7 +844,7 @@ export default function SkillProfileForm({
                             return (
                               <div
                                 key={`${skill.localKey}-proj-${pIdx}`}
-                                className="rounded-lg border-2 border-slate-900 bg-white p-3"
+                                className="rounded-lg border border-slate-200 bg-white p-3"
                               >
                                 <div className="mb-2 flex items-center justify-between">
                                   <span className="text-[11px] font-bold text-slate-600">
@@ -772,7 +853,15 @@ export default function SkillProfileForm({
                                   <button
                                     type="button"
                                     disabled={isBusy}
-                                    onClick={() => removeProject(skill, pIdx)}
+                                    aria-label={`Hapus proyek ${proj.title.trim() || `#${pIdx + 1}`}`}
+                                    onClick={() =>
+                                      setDeleteTarget({
+                                        kind: 'project',
+                                        skill,
+                                        index: pIdx,
+                                        title: proj.title.trim() || `Proyek #${pIdx + 1}`,
+                                      })
+                                    }
                                     className="cursor-pointer text-[11px] font-bold text-red-700 hover:underline disabled:opacity-60"
                                   >
                                     Hapus proyek
@@ -940,7 +1029,7 @@ export default function SkillProfileForm({
         </section>
 
         {/* Tombol Aksi */}
-        <div className="space-y-3 border-t-2 border-slate-900 pt-4">
+        <div className="space-y-3 border-t-2 border-slate-900 pt-4 xl:sticky xl:bottom-3 xl:z-10 xl:-mx-5 xl:bg-white/95 xl:px-5 xl:py-3 xl:backdrop-blur-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <Button
               type="submit"
@@ -980,6 +1069,17 @@ export default function SkillProfileForm({
           )}
         </div>
       </form>
+      <ApprovalModal
+        open={deleteTarget !== null}
+        tone="danger"
+        title={deleteDialog?.title ?? ''}
+        description={deleteDialog?.description ?? ''}
+        warning="Data yang dihapus tidak bisa dipulihkan dari formulir. Perubahan baru tersimpan setelah kamu menekan “Simpan Profil”."
+        cancelLabel="Batal"
+        confirmLabel="Ya, hapus"
+        onConfirm={confirmDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
     </Card>
   );
 }

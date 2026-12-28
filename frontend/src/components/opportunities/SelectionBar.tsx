@@ -12,21 +12,23 @@ export default function SelectionBar({ idea }: { idea: ServiceIdea | null }) {
       className={cn(
         CARD,
         'z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3',
-        idea ? 'sb-rise sticky bottom-3 bg-[#FFF7CC]' : 'bg-white',
+        idea
+          ? 'sb-rise sticky bottom-3 border-l-[6px] border-l-[#FFD600] bg-[#FFF7CC]'
+          : 'bg-slate-50',
       )}
     >
       {idea ? (
         <>
           <div className="min-w-0">
             <p className="font-mono text-[10px] tracking-widest text-slate-700">
-              IDE TERPILIH
+              Fokus Rencana Bisnis
             </p>
-            <p className="text-base font-extrabold text-slate-950">
-              {idea.title}{' '}
-              <span className="text-xs font-bold text-slate-600">
-                · Keyakinan {idea.confidence} ·{' '}
-                {idea.hasVerifiedSources ? 'Sumber terlampir' : 'ESTIMASI'}
-              </span>
+            <p className="mt-0.5 truncate text-sm font-extrabold text-slate-950 sm:text-base">
+              {idea.title}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Keyakinan {idea.confidence} ·{' '}
+              {idea.hasVerifiedSources ? 'Sumber riset terlampir' : 'Masih berupa estimasi'}
             </p>
           </div>
           <Button
@@ -38,8 +40,8 @@ export default function SelectionBar({ idea }: { idea: ServiceIdea | null }) {
           </Button>
         </>
       ) : (
-        <p className="text-sm text-slate-700">
-          Pilih satu ide di atas untuk lanjut menyusun rencana bisnis dan paket harga.
+        <p className="text-sm leading-relaxed text-slate-600">
+          Pilih satu peluang untuk menjadikannya fokus rencana bisnis dan paket harga.
         </p>
       )}
     </div>

@@ -59,11 +59,14 @@ export default function PricingCard({
         <span className="text-lg font-extrabold tracking-tight text-slate-950">
           {pkg.tier_name}
         </span>
-        {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+        <span className="flex flex-wrap items-center justify-end gap-1.5">
+          {selected && <Badge tone="neutral">Dipilih</Badge>}
+          {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+        </span>
       </span>
 
       <span className="flex flex-1 flex-col px-5 py-4">
-        <span className="text-4xl font-extrabold leading-none tracking-tight text-slate-950">
+        <span className="text-[clamp(1.5rem,3vw,2.25rem)] font-extrabold leading-none tracking-tight text-slate-950">
           {formatPackageCompact(pkg.price_amount, pkg.currency)}
         </span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-extrabold tracking-wide text-slate-950">
@@ -72,7 +75,7 @@ export default function PricingCard({
         </span>
 
         {visibleDeliverables.length > 0 ? (
-          <ul className="mt-3 space-y-1.5 text-sm text-slate-800">
+          <ul className="mt-4 space-y-2 text-sm leading-relaxed text-slate-800">
             {visibleDeliverables.map((item, idx) => (
               <li key={`${pkg.id}-del-${idx}`} className="flex gap-2">
                 <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-900" />

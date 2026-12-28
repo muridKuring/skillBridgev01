@@ -12,6 +12,7 @@ import {
 import type { ExternalActionDTO } from '../../types/approval';
 import { formatStamp } from '../../utils/formatDate';
 import Button from '../ui/Button';
+import { useToast } from '../../context/ToastContext.tsx';
 import { CARD, riseStyle } from '../ui/Styles';
 import { triggerFileDownload } from '../../utils/triggerFileDownload';
 
@@ -53,6 +54,7 @@ export default function ActionResultPanel({
   onDownloadAsset,
 }: ActionResultPanelProps) {
   const pendingApprovals = usePendingApprovals();
+  const showToast = useToast();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadFeedback, setDownloadFeedback] = useState<
@@ -104,6 +106,10 @@ export default function ActionResultPanel({
           format: target.format,
         },
       }));
+      showToast(
+        `Unduhan ${target.filename || 'berkas'} berhasil dimulai.`,
+        'success',
+      );
     } catch (err) {
       const message =
         err instanceof Error && err.message.trim()
@@ -113,6 +119,7 @@ export default function ActionResultPanel({
         ...prev,
         [action.id]: { error: message },
       }));
+      showToast(message, 'error');
     } finally {
       setDownloadingId(null);
     }
@@ -348,6 +355,12 @@ export default function ActionResultPanel({
                         href={feedback.url}
                         download={feedback.filename ?? ''}
                         rel="noopener noreferrer"
+                        onClick={() =>
+                          showToast(
+                            `Unduhan ${feedback.filename || 'berkas'} berhasil dimulai.`,
+                            'success',
+                          )
+                        }
                         className="font-extrabold underline"
                       >
                         Unduh ulang

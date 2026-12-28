@@ -99,6 +99,8 @@ describe('portfolioRenderer & portfolioSchema (F2)', () => {
 
     it('merender foto https://, metadata role · year, dan target=_blank hanya untuk tautan https://', () => {
         const withPhoto = renderPortfolioHtml(samplePortfolio);
+        assert.match(withPhoto, /<b><span class="accent">Nad<\/span>ia Pratama<\/b>/);
+        assert.match(withPhoto, /Saya <span class="accent">Nadia Pratama<\/span>/);
         assert.match(withPhoto, /class="photo"/);
         assert.match(withPhoto, /referrerpolicy="no-referrer"/);
         assert.match(withPhoto, /<p class="meta">Desainer UI · 2026<\/p>/);

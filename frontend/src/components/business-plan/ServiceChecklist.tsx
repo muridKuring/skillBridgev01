@@ -65,7 +65,7 @@ export default function ServiceChecklist({
         </details>
       )}
 
-      <hr className="my-4 border-t border-slate-300" />
+      <hr className="my-4 border-t-2 border-slate-900" />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-950">
@@ -85,8 +85,13 @@ export default function ServiceChecklist({
               <li key={item.id}>
                 <label
                   className={cn(
-                    'flex items-start gap-3 text-sm text-slate-900',
-                    isDisabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer',
+                    'flex min-h-12 items-start gap-3 rounded-lg border-2 border-slate-900 px-3 py-2.5 text-sm text-slate-900 transition-colors',
+                    item.is_completed
+                      ? 'bg-[#FFF8D6]'
+                      : 'bg-white',
+                    isDisabled
+                      ? 'cursor-not-allowed opacity-70'
+                      : 'cursor-pointer hover:bg-[#FAF6EE]',
                   )}
                 >
                   <span className="relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">
@@ -146,7 +151,7 @@ export default function ServiceChecklist({
         tone="blue"
       />
 
-      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-300 pt-4">
+      <div className="mt-4 flex flex-wrap items-center gap-3 border-t-2 border-slate-900 pt-4">
         <Button
           variant="primary"
           onClick={onSave}

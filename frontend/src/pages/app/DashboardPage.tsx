@@ -5,6 +5,7 @@ import OpportunityList from '../../components/dashboard/OpportunityList';
 import StatsGrid from '../../components/dashboard/StatsGrid';
 import WorkflowProgress from '../../components/dashboard/WorkflowProgress';
 import DashboardLayout from '../../components/layout/DashboardLayout';
+import { useToast } from '../../context/ToastContext.tsx';
 import { useAuth } from '../../context/useAuth';
 import { usePendingApprovals } from '../../hooks/useApprovals';
 import { getGreeting } from '../../lib/Greeting';
@@ -34,6 +35,7 @@ const initialSlice = <T,>(): SliceState<T> => ({
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const showToast = useToast();
   const userId = user?.id ?? '';
   const firstName = user?.fullName?.split(' ')[0] ?? 'Pengguna';
   const pending = usePendingApprovals();
@@ -129,22 +131,25 @@ export default function DashboardPage() {
       .then((data) => {
         if (alive) {
           setSummaryState({ uid: userId, status: 'success', data, error: null });
+          showToast('Ringkasan berhasil diperbarui.', 'success');
         }
       })
       .catch((err) => {
         if (alive) {
+          const message = getErrorMessage(err);
           setSummaryState({
             uid: userId,
             status: 'error',
             data: null,
-            error: getErrorMessage(err),
+            error: message,
           });
+          showToast(`Ringkasan gagal dimuat: ${message}`, 'error');
         }
       });
     return () => {
       alive = false;
     };
-  }, [userId, summaryAttempt]);
+  }, [userId, summaryAttempt, showToast]);
 
   useEffect(() => {
     if (!userId || logsAttempt === 0) return;
@@ -154,22 +159,25 @@ export default function DashboardPage() {
       .then((data) => {
         if (alive) {
           setLogsState({ uid: userId, status: 'success', data, error: null });
+          showToast('Log aktivitas berhasil disegarkan.', 'success');
         }
       })
       .catch((err) => {
         if (alive) {
+          const message = getErrorMessage(err);
           setLogsState({
             uid: userId,
             status: 'error',
             data: null,
-            error: getErrorMessage(err),
+            error: message,
           });
+          showToast(`Log aktivitas gagal disegarkan: ${message}`, 'error');
         }
       });
     return () => {
       alive = false;
     };
-  }, [userId, logsAttempt]);
+  }, [userId, logsAttempt, showToast]);
 
   useEffect(() => {
     if (!userId || oppsAttempt === 0) return;
@@ -184,22 +192,25 @@ export default function DashboardPage() {
             data: data.opportunities,
             error: null,
           });
+          showToast('Daftar peluang berhasil diperbarui.', 'success');
         }
       })
       .catch((err) => {
         if (alive) {
+          const message = getErrorMessage(err);
           setOppsState({
             uid: userId,
             status: 'error',
             data: null,
-            error: getErrorMessage(err),
+            error: message,
           });
+          showToast(`Daftar peluang gagal dimuat: ${message}`, 'error');
         }
       });
     return () => {
       alive = false;
     };
-  }, [userId, oppsAttempt]);
+  }, [userId, oppsAttempt, showToast]);
 
   const retrySummary = useCallback(() => {
     setSummaryState({ uid: userId, status: 'loading', data: null, error: null });

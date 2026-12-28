@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PlanEditModal from '../../components/business-plan/PlanEditModal';
 import PlanStatusBanner from '../../components/business-plan/PlanStatusBanner';
 import PlanVersionModal from '../../components/business-plan/PlanVersionModal';
@@ -23,6 +23,7 @@ import {
 } from '../../constants/labels';
 import { usePricingSimulator } from '../../hooks/usePricingSimulator';
 import { paths } from '../../routes/paths';
+import { cn } from '../../utils/cn';
 import type {
   UpdatePlanPayload,
   WorkflowItemStatus,
@@ -68,8 +69,17 @@ function Skeleton() {
   );
 }
 
+const PLAN_STEPS = [
+  'Lengkapi Profil Skill',
+  'Analisis kemampuan',
+  'Pilih peluang',
+  'Susun rencana bisnis',
+];
+
 export default function BusinessPlanPage() {
   const sim = usePricingSimulator();
+  const reloadPendingRef = useRef(false);
+  const versionsToastPendingRef = useRef(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [confirmRevert, setConfirmRevert] = useState(false);
   const [confirmRevision, setConfirmRevision] = useState(false);
@@ -83,6 +93,28 @@ export default function BusinessPlanPage() {
     [],
   );
   const closeToast = useCallback(() => setToast(null), []);
+
+  useEffect(() => {
+    if (!reloadPendingRef.current || sim.loading) return;
+    reloadPendingRef.current = false;
+    notify(
+      sim.errorMessage ? 'error' : 'success',
+      sim.errorMessage
+        ? `Rencana bisnis gagal dimuat ulang: ${sim.errorMessage}`
+        : 'Rencana bisnis berhasil dimuat ulang.',
+    );
+  }, [notify, sim.errorMessage, sim.loading]);
+
+  useEffect(() => {
+    if (!versionsToastPendingRef.current || sim.versionsLoading) return;
+    versionsToastPendingRef.current = false;
+    notify(
+      sim.versionsError ? 'error' : 'success',
+      sim.versionsError
+        ? `Riwayat versi gagal dimuat: ${sim.versionsError}`
+        : 'Riwayat versi berhasil dimuat.',
+    );
+  }, [notify, sim.versionsError, sim.versionsLoading]);
 
   // Peringatan jika user menutup tab saat simulasi klien belum disimpan
   useEffect(() => {
@@ -142,9 +174,7 @@ export default function BusinessPlanPage() {
 
   const handleToggleChecklist = async (itemId: string) => {
     const r = await sim.toggleChecklistItem(itemId);
-    if (!r.ok) {
-      notify('error', r.message);
-    }
+    notify(r.ok ? 'success' : 'error', r.message);
   };
 
   const handleApplyRecommended = async () => {
@@ -154,6 +184,12 @@ export default function BusinessPlanPage() {
 
   const handleOpenVersions = () => {
     setVersionsOpen(true);
+    versionsToastPendingRef.current = true;
+    void sim.loadVersions();
+  };
+
+  const handleRetryVersions = () => {
+    versionsToastPendingRef.current = true;
     void sim.loadVersions();
   };
 
@@ -169,6 +205,8 @@ export default function BusinessPlanPage() {
   const statusLabel = plan
     ? formatLabel(WORKFLOW_ITEM_STATUS_LABELS, plan.status)
     : '';
+  const activePlanStep =
+    sim.status === 'no-analysis' ? 0 : sim.status === 'no-idea' ? 2 : 3;
   const subtitle = plan
     ? `${sim.opportunityTitle} · v${plan.version_number} (${statusLabel}${
         sim.dirty ? ' · belum disimpan' : ''
@@ -192,7 +230,13 @@ export default function BusinessPlanPage() {
             title="Rencana bisnis belum bisa dimuat"
             description={sim.errorMessage}
             action={
-              <Button variant="primary" onClick={sim.reload}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  reloadPendingRef.current = true;
+                  sim.reload();
+                }}
+              >
                 Coba lagi
               </Button>
             }
@@ -202,37 +246,81 @@ export default function BusinessPlanPage() {
         sim.status === 'no-idea' ||
         sim.status === 'no-plan' ? (
         <div className={CARD}>
-          <EmptyState
-            icon={emptyIcon}
-            title="Belum ada rencana bisnis"
-            description={
-              sim.status === 'no-analysis'
-                ? 'Rencana disusun dari ide layanan. Lengkapi dan analisis Profil Skill terlebih dahulu.'
-                : sim.status === 'no-idea'
-                  ? 'Pilih satu ide layanan di halaman Peluang, lalu susun rencananya lewat Ruang Kerja AI.'
-                  : `Peluang "${
-                      sim.selectedOpportunityTitle || 'pilihanmu'
-                    }" sudah dipilih, tetapi rencana bisnisnya belum dibuat. Jalankan penyusunan rencana di Ruang Kerja AI.`
-            }
-            action={
-              <Button
-                variant="primary"
-                to={
-                  sim.status === 'no-analysis'
-                    ? paths.skillProfile
-                    : sim.status === 'no-idea'
-                      ? paths.opportunities
-                      : paths.aiWorkspace
-                }
-              >
-                {sim.status === 'no-analysis'
-                  ? 'Buka Profil Skill →'
+          <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.85fr)] lg:items-center">
+            <EmptyState
+              icon={emptyIcon}
+              title="Belum ada rencana bisnis"
+              description={
+                sim.status === 'no-analysis'
+                  ? 'Rencana disusun dari ide layanan. Lengkapi dan analisis Profil Skill terlebih dahulu.'
                   : sim.status === 'no-idea'
-                    ? 'Buka Peluang →'
-                    : 'Buka Ruang Kerja AI →'}
-              </Button>
-            }
-          />
+                    ? 'Pilih satu ide layanan di halaman Peluang, lalu susun rencananya lewat Ruang Kerja AI.'
+                    : `Peluang "${
+                        sim.selectedOpportunityTitle || 'pilihanmu'
+                      }" sudah dipilih, tetapi rencana bisnisnya belum dibuat. Jalankan penyusunan rencana di Ruang Kerja AI.`
+              }
+              action={
+                <Button
+                  variant="primary"
+                  to={
+                    sim.status === 'no-analysis'
+                      ? paths.skillProfile
+                      : sim.status === 'no-idea'
+                        ? paths.opportunities
+                        : paths.aiWorkspace
+                  }
+                >
+                  {sim.status === 'no-analysis'
+                    ? 'Buka Profil Skill →'
+                    : sim.status === 'no-idea'
+                      ? 'Buka Peluang →'
+                      : 'Buka Ruang Kerja AI →'}
+                </Button>
+              }
+            />
+
+            <section
+              aria-labelledby="plan-steps-heading"
+              className="rounded-xl border-2 border-slate-900 bg-[#FAF6EE] p-4 shadow-[3px_3px_0px_#0f172a]"
+            >
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2
+                  id="plan-steps-heading"
+                  className="text-sm font-extrabold text-slate-950"
+                >
+                  Alur menyusun rencana
+                </h2>
+                <span className="font-mono text-[10px] font-bold text-slate-700">
+                  LANGKAH {activePlanStep + 1}/4
+                </span>
+              </div>
+              <ol className="grid grid-cols-2 gap-2">
+                {PLAN_STEPS.map((step, index) => {
+                  const isComplete = index < activePlanStep;
+                  const isCurrent = index === activePlanStep;
+                  return (
+                    <li
+                      key={step}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      className={cn(
+                        'flex min-h-14 items-center gap-2 rounded-lg border-2 border-slate-900 px-2.5 py-2 text-xs font-bold leading-snug',
+                        isCurrent
+                          ? 'bg-[#FFD600] text-slate-950 shadow-[2px_2px_0px_#0f172a]'
+                          : isComplete
+                            ? 'bg-[#0A84FF] text-white'
+                            : 'bg-white text-slate-700',
+                      )}
+                    >
+                      <span className="font-mono text-[10px]">
+                        {isComplete ? '✓' : String(index + 1).padStart(2, '0')}
+                      </span>
+                      {step}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </div>
         </div>
       ) : (
         plan && (
@@ -287,6 +375,21 @@ export default function BusinessPlanPage() {
 
             {plan.service_packages.length > 0 ? (
               <>
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-950">
+                      Paket layanan
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Pilih paket untuk menghitung proyeksi harga dan kapasitas.
+                    </p>
+                  </div>
+                  {selectedPackage && (
+                    <Badge tone="yellow">
+                      Simulasi: {selectedPackage.tier_name}
+                    </Badge>
+                  )}
+                </div>
                 <div
                   role="radiogroup"
                   aria-label="Pilih paket layanan"
@@ -298,7 +401,14 @@ export default function BusinessPlanPage() {
                       pkg={pkg}
                       index={i}
                       selected={selectedPackage?.id === pkg.id}
-                      onSelect={() => sim.selectPackage(pkg.id)}
+                      onSelect={() => {
+                        if (selectedPackage?.id === pkg.id) return;
+                        sim.selectPackage(pkg.id);
+                        notify(
+                          'info',
+                          `Paket ${pkg.tier_name} dipilih untuk simulasi harga.`,
+                        );
+                      }}
                     />
                   ))}
                 </div>
@@ -386,7 +496,7 @@ export default function BusinessPlanPage() {
           loading={sim.versionsLoading}
           error={sim.versionsError}
           creatingRevision={sim.creatingRevision}
-          onRetryLoad={() => void sim.loadVersions()}
+          onRetryLoad={handleRetryVersions}
           onRequestRevision={() => setConfirmRevision(true)}
         />
       )}
@@ -415,6 +525,7 @@ export default function BusinessPlanPage() {
         onConfirm={() => {
           sim.revertSimulation();
           setConfirmRevert(false);
+          notify('success', 'Perubahan simulasi berhasil dibatalkan.');
         }}
         onClose={() => setConfirmRevert(false)}
       />

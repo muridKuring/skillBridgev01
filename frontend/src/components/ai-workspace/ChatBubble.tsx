@@ -12,11 +12,15 @@ export default function ChatBubble({ role, text, typing = false }: ChatBubblePro
     <div className={cn('sb-rise flex', isUser ? 'justify-end' : 'justify-start')}>
       <div
         className={cn(
-          'max-w-[90%] rounded-lg border-2 border-slate-900 px-3.5 py-2.5 sm:max-w-[80%]',
-          isUser ? 'bg-[#FAF6EE]' : 'bg-white shadow-[2px_2px_0px_#0f172a]',
+          'max-w-[90%] rounded-xl border px-3.5 py-2.5 sm:max-w-[80%]',
+          isUser
+            ? 'border-blue-200 bg-blue-50'
+            : 'border-slate-200 bg-white shadow-sm',
         )}
       >
-        <p className="font-mono text-[10px] tracking-widest text-slate-600">{isUser ? 'KAMU' : 'SKILLBRIDGE AGENT'}</p>
+        <p className="text-[10px] font-bold tracking-wide text-slate-500">
+          {isUser ? 'Kamu' : 'SkillBridge'}
+        </p>
         {typing ? (
           <span role="status" aria-label="Agent sedang mengetik" className="mt-2 flex gap-1">
             {[0, 1, 2].map((i) => (

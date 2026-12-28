@@ -60,6 +60,7 @@ export function renderPortfolioHtml(contentJson, { title = 'Portofolio' } = {}) 
     const data = parsePortfolioContentJson(contentJson);
 
     const first = data.name.split(/\s+/)[0] || data.name;
+    const brandAccent = first.slice(0, 3);
     const pageTitle = data.name
         ? `${data.name} | Portofolio`
         : String(title || '').trim() || 'Portofolio';
@@ -83,7 +84,7 @@ export function renderPortfolioHtml(contentJson, { title = 'Portofolio' } = {}) 
         .filter(Boolean)
         .join('');
 
-    const navHtml = `<nav><div class="wrap bar"><b><span class="accent">${escapeHtml(first.slice(0, 3))}</span>${escapeHtml(first.slice(3))}</b><div class="menu">${navMenuItems}</div>${showContact ? '<a href="#kontak" class="btn light">Hubungi saya</a>' : ''}</div></nav>`;
+    const navHtml = `<nav aria-label="Navigasi utama"><div class="wrap bar"><b><span class="accent">${escapeHtml(brandAccent)}</span>${escapeHtml(data.name.slice(brandAccent.length))}</b><div class="menu">${navMenuItems}</div>${showContact ? '<a href="#kontak" class="btn light">Hubungi saya</a>' : ''}</div></nav>`;
 
     const heroActions = [
         showContact ? '<a href="#kontak" class="btn dark">Hubungi saya</a>' : '',
@@ -92,7 +93,7 @@ export function renderPortfolioHtml(contentJson, { title = 'Portofolio' } = {}) 
         .filter(Boolean)
         .join('');
 
-    const heroHtml = `<section id="beranda" class="hero"><div class="wrap"><div><h1>Halo<br />Saya <span class="accent">${escapeHtml(first)}</span><br />${escapeHtml(data.role)}</h1>${data.headline ? `<p>${escapeHtml(data.headline)}</p>` : ''}${heroActions ? `<div class="actions">${heroActions}</div>` : ''}</div>${photoHtml}</div></section>`;
+    const heroHtml = `<section id="beranda" class="hero"><div class="wrap"><div><h1>Halo<br />Saya <span class="accent">${escapeHtml(data.name)}</span><br />${escapeHtml(data.role)}</h1>${data.headline ? `<p>${escapeHtml(data.headline)}</p>` : ''}${heroActions ? `<div class="actions">${heroActions}</div>` : ''}</div>${photoHtml}</div></section>`;
 
     const aboutSkillsHtml =
         data.skills.length > 0
@@ -100,7 +101,7 @@ export function renderPortfolioHtml(contentJson, { title = 'Portofolio' } = {}) 
             : '';
 
     const aboutHtml = showAbout
-        ? `<section id="tentang" class="about"><div class="wrap">${photoHtml}<div><h2>Tentang <span class="accent">saya</span></h2>${data.about ? `<p>${escapeHtml(data.about)}</p>` : ''}${aboutSkillsHtml}</div></div></section>`
+        ? `<section id="tentang" class="about"><div class="wrap"><h2>Tentang <span class="accent">saya</span></h2><div class="about-copy">${data.about ? `<p>${escapeHtml(data.about)}</p>` : ''}${aboutSkillsHtml}</div></div></section>`
         : '';
 
     const servicesHtml =
@@ -152,7 +153,10 @@ export function renderPortfolioHtml(contentJson, { title = 'Portofolio' } = {}) 
         `<style>${PORTFOLIO_INLINE_CSS}</style>`,
         '</head>',
         '<body>',
-        `${navHtml}${heroHtml}${aboutHtml}${servicesHtml}${projectsHtml}${contactHtml}${footerHtml}`,
+        '<a class="skip-link" href="#konten-utama">Lewati ke konten utama</a>',
+        navHtml,
+        `<main id="konten-utama">${heroHtml}${aboutHtml}${servicesHtml}${projectsHtml}${contactHtml}</main>`,
+        footerHtml,
         `<script>${CONTACT_AND_MEDIA_SCRIPT}</script>`,
         '</body>',
         '</html>',

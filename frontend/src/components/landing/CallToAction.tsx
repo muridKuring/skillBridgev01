@@ -6,7 +6,7 @@ import { ArrowRight } from "./icons";
 export default function CallToAction() {
     const { user, loading } = useAuth();
     const ctaTo = user ? paths.dashboard : "/daftar";
-    const ctaLabel = user ? "Buka Beranda" : "Daftar";
+    const ctaLabel = user ? "Beranda" : "Daftar";
 
     return (
         <section className="section container" aria-labelledby="cta-judul">
