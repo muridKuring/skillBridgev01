@@ -41,3 +41,13 @@ export const assetGenerationWorkflowSchema = z
             .optional(),
     })
     .default({});
+
+export const assetRevisionWorkflowSchema = z.object({
+    asset_id: z.string().uuid('asset_id harus berupa UUID valid'),
+    revision_notes: z
+        .string()
+        .trim()
+        .min(5, 'Catatan revisi minimal 5 karakter')
+        .max(1000, 'Catatan revisi maksimal 1000 karakter'),
+});
+    

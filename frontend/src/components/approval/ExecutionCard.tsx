@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../../context/useAuth';
 import {
+    APPROVAL_ACTION_LABELS,
     EXECUTION_STATUS_LABELS,
     formatLabel,
 } from '../../constants/labels';
-import { useAuth } from '../../context/useAuth';
-import { getApprovalHeading } from '../../services/approvalService';
+import { paths } from '../../routes/paths';
+import {
+    getApprovalHeading,
+    isAssetRevisionPendingApproval,
+    isOutdatedAssetApproval,
+} from '../../services/approvalService';
 import {
     STALE_PENDING_THRESHOLD_MS,
     isStalePendingAction,
@@ -84,8 +90,16 @@ export default function ExecutionCard({
         return () => window.clearTimeout(timer);
     }, [execStatus, execution?.updated_at, execution?.created_at]);
 
+    const isOutdatedVersion = isOutdatedAssetApproval(request);
+    const isRevisionPending = isAssetRevisionPendingApproval(request);
     const executeDisabled =
-        locked || busy || isStale || isInProgress || quotaFull;
+        locked ||
+        busy ||
+        isStale ||
+        isOutdatedVersion ||
+        isRevisionPending ||
+        isInProgress ||
+        quotaFull;
 
     const actionButtonLabel = canRetry
         ? 'Coba Lagi Eksekusi'
@@ -156,7 +170,7 @@ export default function ExecutionCard({
         >
             <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Badge mono className="bg-white">
-                    {request.action_type}
+                    {formatLabel(APPROVAL_ACTION_LABELS, request.action_type)}
                 </Badge>
                 {isFailed ? (
                     <Badge tone="red">
@@ -178,7 +192,36 @@ export default function ExecutionCard({
                 )}
             </div>
 
-            {isStale && (
+            {isOutdatedVersion ? (
+                <div
+                    role="alert"
+                    className="mb-3 rounded-lg border-2 border-slate-900 bg-[#FFF7CC] p-3 text-xs text-slate-950 space-y-2"
+                >
+                    <p className="font-extrabold">Eksekusi dikunci (versi aset usang)</p>
+                    <p>
+                        Aset ini sudah digantikan versi terbaru sehingga eksekusi pada versi
+                        lama diblokir. Tinjau versi aktif terbaru di halaman Pratinjau Aset.
+                    </p>
+                    <Button to={paths.assetPreview} className="text-xs">
+                        Buka Pratinjau Aset →
+                    </Button>
+                </div>
+            ) : isRevisionPending ? (
+                <div
+                    role="alert"
+                    className="mb-3 rounded-lg border-2 border-slate-900 bg-[#FFF7CC] p-3 text-xs text-slate-950 space-y-2"
+                >
+                    <p className="font-extrabold">Eksekusi dikunci (menunggu revisi)</p>
+                    <p>
+                        Aset ini sedang berstatus Perlu Revisi. Selesaikan revisi terlebih
+                        dahulu, lalu ajukan persetujuan ulang sebelum menjalankan aksi
+                        eksternal.
+                    </p>
+                    <Button to={paths.assetPreview} className="text-xs">
+                        Buka Pratinjau Aset →
+                    </Button>
+                </div>
+            ) : isStale ? (
                 <div
                     role="alert"
                     className="mb-3 rounded-lg border-2 border-slate-900 bg-[#FFF7CC] p-3 text-xs text-slate-950 space-y-2"
@@ -188,11 +231,11 @@ export default function ExecutionCard({
                         Isi draf berubah setelah disetujui atau target tidak ditemukan.
                         Ajukan ulang dari halaman Pratinjau Aset agar validasi server lolos.
                     </p>
-                    <Button to="/asset-preview" className="text-xs">
+                    <Button to={paths.assetPreview} className="text-xs">
                         Buka Pratinjau Aset →
                     </Button>
                 </div>
-            )}
+            ) : null}
 
             {isFailed && execution?.error_message && (
                 <div
@@ -262,12 +305,12 @@ export default function ExecutionCard({
                                 snapshot.asset_type === 'proposal_pdf' ? 'PDF' : 'HTML'
                             } ke penyimpanan privat beserta tautan unduhan sementara.`
                             : isPublish
-                                ? 'Mengunggah portofolio HTML dan mengaktifkan URL publik di viewer SkillBridge.'
+                                ? 'Mengunggah portofolio HTML dan mengaktifkan tautan publik SkillBridge.'
                                 : 'Siap dijalankan.'}
                     </p>
                     {isPublish && (
                         <p className="rounded-lg border border-slate-900 bg-[#FFF7CC] px-3 py-2 text-xs font-semibold text-slate-900">
-                            Pengingat privasi (PII): setelah dipublikasikan, halaman ini dapat 
+                            Pengingat privasi (data pribadi sensitif): setelah dipublikasikan, halaman ini dapat 
                             diakses siapa pun yang memiliki tautannya.
                         </p>
                     )}
@@ -321,7 +364,7 @@ export default function ExecutionCard({
                     }
                     isDemoMode={isDemoMode}
                     allowPublicLink={false}
-                    snapshotNotice={`Snapshot disetujui · v${snapshot.version_number} · Klik "${actionButtonLabel}" untuk menjalankan.`}
+                    snapshotNotice={`Salinan yang disetujui · v${snapshot.version_number} · Klik "${actionButtonLabel}" untuk menjalankan.`}
                     onClose={() => setPreviewOpen(false)}
                 />
             )}

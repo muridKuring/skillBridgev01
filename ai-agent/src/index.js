@@ -27,6 +27,7 @@ export { createTier1Tools } from './tools/tier1Tools.js';
 export { runSkillAndOpportunityWorkflow } from './workflows/skillOpportunityWorkflow.js';
 export { runBusinessPlanningWorkflow } from './workflows/businessPlanningWorkflow.js';
 export { runAssetGenerationWorkflow } from './workflows/assetGenerationWorkflow.js';
+export { runAssetRevisionWorkflow } from './workflows/assetRevisionWorkflow.js';
 
 export const AGENT_INFO = {
     name: '@skillbridge/ai-agent',

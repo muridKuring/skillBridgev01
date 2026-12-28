@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import type { WorkflowKind } from '../../types/agent';
+import type { RerunWorkflowKind } from '../../types/agent';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
 
 const MAX_NOTE_LENGTH = 500;
 
 const RERUN_META: Record<
-    WorkflowKind,
+    RerunWorkflowKind,
     { title: string; detail: string; placeholder: string; confirmLabel: string }
 > = {
     skill_opportunity: {
@@ -20,7 +20,7 @@ const RERUN_META: Record<
     business_plan: {
         title: 'Susun ulang Rencana Bisnis?',
         detail:
-            'Agen akan menyusun rencana bisnis, checklist, dan paket layanan baru untuk peluang yang sedang dipilih.',
+            'Agen akan menyusun rencana bisnis, daftar periksa, dan paket layanan baru untuk peluang yang sedang dipilih.',
         placeholder:
             'Contoh: Utamakan paket harga terjangkau dengan pengerjaan maksimal 7 hari.',
         confirmLabel: 'Susun Ulang',
@@ -36,7 +36,7 @@ const RERUN_META: Record<
 };
 
 interface WorkflowRerunModalProps {
-    kind: WorkflowKind;
+    kind: RerunWorkflowKind;
     busy?: boolean;
     onConfirm: (note?: string) => void;
     onClose: () => void;

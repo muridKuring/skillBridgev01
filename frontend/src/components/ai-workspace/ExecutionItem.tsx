@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { formatApprovalLevel } from '../../constants/labels';
+import { formatApprovalLevel, formatToolName } from '../../constants/labels';
+import { paths } from '../../routes/paths';
 import type { ExecutionStep, StepStatus } from '../../types/agent';
 import { cn } from '../../utils/cn';
 import Badge, { type BadgeTone } from '../ui/Badge';
@@ -77,7 +78,9 @@ export default function ExecutionItem({ step, retrying = false, onRetry }: Execu
             </Badge>
           )}
         </div>
-        <p className="font-mono text-[11px] text-slate-600">{step.tool}</p>
+        <p className="font-mono text-[11px] text-slate-600">
+          {formatToolName(step.tool)}
+        </p>
         {(step.modelUsed || (step.retryCount ?? 0) > 0 || timestamp) && (
           <p className="mt-0.5 font-mono text-[10px] text-slate-500">
             {[
@@ -107,7 +110,7 @@ export default function ExecutionItem({ step, retrying = false, onRetry }: Execu
         )}
         {(step.status === 'waiting' || (step.status === 'failed' && !onRetry)) && (
           <Link
-            to="/approval-center"
+            to={paths.approvalCenter}
             className="text-xs font-extrabold text-slate-900 underline underline-offset-4 hover:text-[#0A84FF]"
           >
             Tinjau →

@@ -2,27 +2,15 @@ import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import {
     buildBusinessAssetHashPayload,
+    bumpTrailingVersionInTitle,
     computeCanonicalHash,
 } from './agentToolAdapter.js';
 import { buildExportFilename, createStorageService } from './storageService.js';
 
+export { bumpTrailingVersionInTitle };
+
 const LOCKED_STATUSES = new Set(['finalized', 'published']);
 const EXPORTABLE_ASSET_TYPES = new Set(['proposal_pdf', 'portfolio_html']);
-const TRAILING_VERSION_TAG_RE = /\s*\(v\d+\)\s*$/i;
-
-/**
- * Memperbarui tag versi (vN) hanya jika berada di akhir judul.
- * Tidak mengubah angka versi di tengah kalimat maupun judul tanpa tag (vN).
- */
-export function bumpTrailingVersionInTitle(title, nextVersionNumber) {
-    if (typeof title !== 'string') return title;
-    const trimmed = title.trim();
-    if (!TRAILING_VERSION_TAG_RE.test(trimmed)) {
-        return title;
-    }
-    const base = trimmed.replace(TRAILING_VERSION_TAG_RE, '').trimEnd();
-    return base ? `${base} (v${nextVersionNumber})` : `(v${nextVersionNumber})`;
-}
 
 function normalizeSafePrivatePath(candidate, userId) {
     if (typeof candidate !== 'string') return null;

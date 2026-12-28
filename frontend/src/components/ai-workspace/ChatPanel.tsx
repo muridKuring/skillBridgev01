@@ -6,6 +6,7 @@ import type {
   ActivityLogRecord,
   ChatMessage,
   ExecutionStep,
+  RerunWorkflowKind,
   WorkflowKind,
 } from '../../types/agent';
 import { cn } from '../../utils/cn';
@@ -28,7 +29,7 @@ interface ChatPanelProps {
   logsError?: string | null;
   onRefreshLogs?: () => void;
   activeWorkflow?: WorkflowKind | null;
-  onRunWorkflow?: (kind: WorkflowKind, note?: string) => void;
+  onRunWorkflow?: (kind: RerunWorkflowKind, note?: string) => void;
   loadingWorkflowState?: boolean;
   profileReady?: boolean;
   profileBlockReason?: string | null;
@@ -41,7 +42,7 @@ interface ChatPanelProps {
 }
 
 interface WorkflowCardMeta {
-  kind: WorkflowKind;
+  kind: RerunWorkflowKind;
   idleLabel: string;
   rerunLabel: string;
   runningLabel: string;
@@ -77,7 +78,7 @@ export default function ChatPanel({
   totalAssetsCount = 0,
 }: ChatPanelProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  const [rerunKind, setRerunKind] = useState<WorkflowKind | null>(null);
+  const [rerunKind, setRerunKind] = useState<RerunWorkflowKind | null>(null);
 
   useEffect(() => {
     const el = listRef.current;

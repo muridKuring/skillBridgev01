@@ -1,14 +1,19 @@
+import { useContext } from 'react';
 import { Link } from 'react-router-dom';
+import { ApprovalStateContext } from '../../context/ApprovalStateContext';
+import type { ApprovalItem } from '../../types/approval';
 import {
     APPROVAL_ACTION_LABELS,
     ASSET_LOCK_REASON_MESSAGES,
     ASSET_TYPE_LABELS,
     WORKFLOW_ITEM_STATUS_LABELS,
 } from '../../constants/labels';
+import { paths } from '../../routes/paths';
 import { assetService } from '../../services/assetService';
 import {
-    isAssetEditLocked,
     canCreateAssetRevision,
+    canReviseAssetWithAi,
+    isAssetEditLocked,
     type AssetApprovalActionType,
     type AssetStatus,
     type BusinessAssetDTO,
@@ -60,6 +65,49 @@ function getHtmlSummary(contentBody: string) {
     };
 }
 
+type PortfolioActionState = 'none' | 'pending' | 'approved' | 'completed';
+
+function resolvePortfolioActionState(
+    asset: BusinessAssetDTO,
+    actionType: 'export_asset_file' | 'publish_portfolio',
+    approvalItems: ApprovalItem[],
+    pendingActions: AssetApprovalActionType[],
+): PortfolioActionState {
+    if (actionType === 'publish_portfolio' && asset.status === 'published') {
+        return 'completed';
+    }
+
+    const relevant = approvalItems.filter(
+        (item) =>
+            item.request.target_entity_type === 'business_asset' &&
+            item.request.target_entity_id === asset.id &&
+            item.request.action_type === actionType,
+    );
+
+    if (
+        relevant.some(
+            (item) =>
+                item.request.decision === 'approved' &&
+                item.execution?.execution_status === 'success',
+        )
+    ) {
+        return 'completed';
+    }
+
+    if (
+        pendingActions.includes(actionType) ||
+        relevant.some((item) => item.request.decision === 'pending')
+    ) {
+        return 'pending';
+    }
+
+    if (relevant.some((item) => item.request.decision === 'approved')) {
+        return 'approved';
+    }
+
+    return 'none';
+}
+
 interface AssetCardProps {
     asset: BusinessAssetDTO;
     index: number;
@@ -67,6 +115,8 @@ interface AssetCardProps {
     revising: boolean;
     downloading: boolean;
     submittingActionKey: string | null;
+    latestRevisionNote?: string | null;
+    onReviseWithAi: (asset: BusinessAssetDTO) => void;
     onPreview: (asset: BusinessAssetDTO) => void;
     onEdit: (asset: BusinessAssetDTO) => void;
     onViewVersions: (asset: BusinessAssetDTO) => void;
@@ -75,6 +125,7 @@ interface AssetCardProps {
     onSubmitExport: (asset: BusinessAssetDTO) => void;
     onSubmitPublish: (asset: BusinessAssetDTO) => void;
     onOpenPitchSubmit: (asset: BusinessAssetDTO) => void;
+    onSubmitExportAndPublish?: (asset: BusinessAssetDTO) => void;
 }
 
 export default function AssetCard({
@@ -84,6 +135,8 @@ export default function AssetCard({
     revising,
     downloading,
     submittingActionKey,
+    latestRevisionNote,
+    onReviseWithAi,
     onPreview,
     onEdit,
     onViewVersions,
@@ -92,9 +145,12 @@ export default function AssetCard({
     onSubmitExport,
     onSubmitPublish,
     onOpenPitchSubmit,
+    onSubmitExportAndPublish,
 }: AssetCardProps) {
     const editLocked = isAssetEditLocked(asset.status);
-    const allowRevision = canCreateAssetRevision(asset.status);
+    const allowAiRevision = canReviseAssetWithAi(asset.status);
+    const allowManualRevision = canCreateAssetRevision(asset.status);
+    const isRevisionRequested = asset.status === 'revision_requested';
     const isPortfolio = asset.asset_type === 'portfolio_html';
     const isProposal = asset.asset_type === 'proposal_pdf';
     const isPublishedPortfolio = isPortfolio && asset.status === 'published';
@@ -109,11 +165,92 @@ export default function AssetCard({
     const exportKey = `${asset.id}:export_asset_file`;
     const publishKey = `${asset.id}:publish_portfolio`;
     const emailKey = `${asset.id}:send_pitch_email`;
+    const approvalCtx = useContext(ApprovalStateContext);
+    const approvalItems = approvalCtx?.items ?? [];
+
+    const exportState: PortfolioActionState = isPortfolio
+        ? resolvePortfolioActionState(
+              asset,
+              'export_asset_file',
+              approvalItems,
+              pendingActions,
+          )
+        : 'none';
+    const publishState: PortfolioActionState = isPortfolio
+        ? resolvePortfolioActionState(
+              asset,
+              'publish_portfolio',
+              approvalItems,
+              pendingActions,
+          )
+        : 'none';
+
+    const exportNeeded = isPortfolio && exportState === 'none';
+    const publishNeeded = isPortfolio && publishState === 'none';
+    const hasMissingPortfolioAction =
+        isPortfolio && (exportNeeded || publishNeeded);
+    const bundleKey = `${asset.id}:export_and_publish`;
+
+    const hasApprovedUnexecutedPortfolioAction =
+        isPortfolio &&
+        pendingActions.length === 0 &&
+        (exportState === 'approved' || publishState === 'approved');
+
+    const lockMessage =
+        isPortfolio && asset.status === 'finalized' && publishNeeded
+            ? 'Aset ini sudah diekspor dan dikunci. Kamu masih bisa mengajukan Publikasi untuk versi ini, atau gunakan Revisi dengan AI / Salin Draf Manual untuk mengubah isi.'
+            : isPortfolio && asset.status === 'published' && exportNeeded
+                ? 'Portofolio ini sudah dipublikasikan dan tetap aktif. Kamu masih bisa mengajukan Ekspor HTML untuk versi ini, atau gunakan Revisi dengan AI / Salin Draf Manual untuk pembaruan.'
+                : (ASSET_LOCK_REASON_MESSAGES[asset.status] ?? null);
+                
     const cardBusySubmitting =
         submittingActionKey !== null &&
         submittingActionKey.startsWith(`${asset.id}:`);
+        
+    const renderPortfolioSubmitButton = (primary: boolean) => {
+        if (exportNeeded && publishNeeded) {
+            return (
+                <Button
+                    variant={primary ? 'primary' : undefined}
+                    loading={submittingActionKey === bundleKey}
+                    disabled={cardBusySubmitting}
+                    onClick={() =>
+                        onSubmitExportAndPublish
+                            ? onSubmitExportAndPublish(asset)
+                            : onSubmitPublish(asset)
+                    }
+                >
+                    Ajukan Ekspor &amp; Publikasi →
+                </Button>
+            );
+        }
+        if (exportNeeded) {
+            return (
+                <Button
+                    variant={primary ? 'primary' : undefined}
+                    loading={submittingActionKey === exportKey}
+                    disabled={exportPending || cardBusySubmitting}
+                    onClick={() => onSubmitExport(asset)}
+                >
+                    Ajukan Ekspor HTML →
+                </Button>
+            );
+        }
+        if (publishNeeded) {
+            return (
+                <Button
+                    variant={primary ? 'primary' : undefined}
+                    loading={submittingActionKey === publishKey}
+                    disabled={publishPending || cardBusySubmitting}
+                    onClick={() => onSubmitPublish(asset)}
+                >
+                    Ajukan Publikasi →
+                </Button>
+            );
+        }
+        return null;
+    };
 
-    const lockMessage = ASSET_LOCK_REASON_MESSAGES[asset.status] ?? null;
     const htmlMeta = isPortfolio ? getHtmlSummary(asset.content_body) : null;
     const bodySnippet = !isPortfolio
         ? truncateText(
@@ -232,7 +369,32 @@ export default function AssetCard({
                         </span>{' '}
                         di{' '}
                         <Link
-                            to="/approval-center"
+                            to={paths.approvalCenter}
+                            className="font-extrabold text-slate-950 underline underline-offset-4"
+                        >
+                            Pusat Persetujuan
+                        </Link>
+                        .
+                    </p>
+                )}
+
+                {hasApprovedUnexecutedPortfolioAction && (
+                    <p
+                        role="status"
+                        className="rounded-lg border-2 border-slate-900 bg-emerald-50 px-3 py-2 text-xs text-slate-900"
+                    >
+                        Pengajuan{' '}
+                        <span className="font-extrabold">
+                            {[
+                                exportState === 'approved' ? 'Ekspor HTML' : null,
+                                publishState === 'approved' ? 'Publikasi Portofolio' : null,
+                            ]
+                                .filter(Boolean)
+                                .join(' dan ')}
+                        </span>{' '}
+                        sudah disetujui dan siap dieksekusi di{' '}
+                        <Link
+                            to={paths.approvalCenter}
                             className="font-extrabold text-slate-950 underline underline-offset-4"
                         >
                             Pusat Persetujuan
@@ -245,26 +407,95 @@ export default function AssetCard({
                     <p className="text-xs leading-relaxed text-slate-700">{lockMessage}</p>
                 )}
 
-                {(asset.status === 'revision_requested' ||
-                    asset.status === 'rejected') && (
+                {isRevisionRequested && (
+                    <div className="space-y-1 rounded-lg border-2 border-slate-900 bg-orange-50 px-3 py-2 text-xs text-slate-900">
+                        <p className="font-extrabold">
+                            Catatan revisi dari Pusat Persetujuan:
+                        </p>
+                        {latestRevisionNote ? (
+                            <p className="break-words leading-relaxed">
+                                “{latestRevisionNote}”
+                            </p>
+                        ) : (
+                            <p className="text-slate-700">
+                                Belum ada catatan tersimpan. Kamu bisa menuliskan catatan
+                                saat menekan Revisi dengan AI atau mengedit draf secara
+                                manual.
+                            </p>
+                        )}
+                    </div>
+                )}
+
+                {asset.status === 'rejected' && (
                     <p className="rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-3 py-2 text-xs font-bold text-slate-900">
                         Kamu bisa mengedit versi ini langsung (status kembali ke Draf saat disimpan).
                     </p>
                 )}
 
-                {allowRevision ? (
-                    <Button
-                        variant="primary"
-                        loading={revising}
-                        disabled={revising}
-                        onClick={() => onRequestRevision(asset)}
-                    >
-                        Buat Versi Revisi Baru (v{asset.version_number + 1})
-                    </Button>
+                {allowManualRevision ? (
+                    <div className="space-y-2">
+                        <Button
+                            variant="primary"
+                            disabled={revising || cardBusySubmitting}
+                            onClick={() => onReviseWithAi(asset)}
+                        >
+                            Revisi dengan AI →
+                        </Button>
+                        {hasMissingPortfolioAction &&
+                            renderPortfolioSubmitButton(false)}
+                        <Button
+                            loading={revising}
+                            disabled={revising || cardBusySubmitting}
+                            onClick={() => onRequestRevision(asset)}
+                        >
+                            Salin Draf Manual (v{asset.version_number + 1})
+                        </Button>
+                    </div>
+                ) : isRevisionRequested && allowAiRevision ? (
+                    <div className="space-y-2">
+                        <Button
+                            variant="primary"
+                            disabled={cardBusySubmitting}
+                            onClick={() => onReviseWithAi(asset)}
+                        >
+                            Revisi dengan AI →
+                        </Button>
+                        <Button
+                            disabled={editLocked || cardBusySubmitting}
+                            onClick={() => onEdit(asset)}
+                        >
+                            Edit Manual
+                        </Button>
+                    </div>
                 ) : (
                     <div className="space-y-2.5">
                         {isPortfolio ? (
-                            <>
+                            hasMissingPortfolioAction ? (
+                                exportNeeded && publishNeeded ? (
+                                    <div className="space-y-2">
+                                        {renderPortfolioSubmitButton(true)}
+                                        <p className="text-[11px] leading-snug text-slate-600">
+                                            Mengirim 2 pengajuan sekaligus: Ekspor HTML (Tingkat 2) dan Publikasi Portofolio (Tingkat 3).
+                                        </p>
+                                        <Button
+                                            disabled={editLocked || cardBusySubmitting}
+                                            onClick={() => onEdit(asset)}
+                                        >
+                                            Edit
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <Button
+                                            disabled={editLocked || cardBusySubmitting}
+                                            onClick={() => onEdit(asset)}
+                                        >
+                                            Edit
+                                        </Button>
+                                        {renderPortfolioSubmitButton(true)}
+                                    </div>
+                                )
+                            ) : (
                                 <div className="grid grid-cols-2 gap-2.5">
                                     <Button
                                         disabled={editLocked || cardBusySubmitting}
@@ -272,27 +503,11 @@ export default function AssetCard({
                                     >
                                         Edit
                                     </Button>
-                                    <Button
-                                        variant="primary"
-                                        loading={submittingActionKey === publishKey}
-                                        disabled={publishPending || cardBusySubmitting}
-                                        onClick={() => onSubmitPublish(asset)}
-                                    >
-                                        {publishPending
-                                            ? 'Publikasi Diajukan ✓'
-                                            : 'Ajukan Publikasi →'}
+                                    <Button variant="primary" disabled>
+                                        Ekspor &amp; Publikasi Diajukan ✓
                                     </Button>
                                 </div>
-                                <Button
-                                    loading={submittingActionKey === exportKey}
-                                    disabled={exportPending || cardBusySubmitting}
-                                    onClick={() => onSubmitExport(asset)}
-                                >
-                                    {exportPending
-                                        ? 'Ekspor HTML Diajukan ✓'
-                                        : 'Ajukan Ekspor HTML →'}
-                                </Button>
-                            </>
+                            )
                         ) : (
                             <div className="grid grid-cols-2 gap-2.5">
                                 <Button

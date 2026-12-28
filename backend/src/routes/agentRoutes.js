@@ -11,12 +11,14 @@ import {
     skillOpportunityWorkflowSchema,
     businessPlanningWorkflowSchema,
     assetGenerationWorkflowSchema,
+    assetRevisionWorkflowSchema,
 } from '../validators/agentValidator.js';
 import {
     selectOpportunity,
     runSkillOpportunityWorkflowHandler,
     runBusinessPlanningWorkflowHandler,
     runAssetGenerationWorkflowHandler,
+    runAssetRevisionWorkflowHandler,
 } from '../controllers/agentController.js';
 
 export function createAgentRouter({
@@ -69,6 +71,16 @@ export function createAgentRouter({
         validateRequest({ body: assetGenerationWorkflowSchema }),
         assetGenerationConcurrency,
         runAssetGenerationWorkflowHandler
+    );
+
+    // Opsi Lock A: berbagi kunci 'workflow:business-assets' dengan generate 3 aset
+    // agar akun demo (total concurrency 2) bebas race condition penomoran versi.
+    router.post(
+        '/workflows/asset-revision',
+        workflowRateLimiter,
+        validateRequest({ body: assetRevisionWorkflowSchema }),
+        assetGenerationConcurrency,
+        runAssetRevisionWorkflowHandler
     );
 
     return router;

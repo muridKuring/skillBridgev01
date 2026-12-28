@@ -1,10 +1,17 @@
 import type { ToolName } from '../constants/toolNames';
 
 export type StepStatus = 'completed' | 'failed' | 'running' | 'waiting' | 'pending';
-export type WorkflowKind = 'skill_opportunity' | 'business_plan' | 'asset_generation';
+export type WorkflowKind =
+  | 'skill_opportunity'
+  | 'business_plan'
+  | 'asset_generation'
+  | 'asset_revision';
+
+export type RerunWorkflowKind = Exclude<WorkflowKind, 'asset_revision'>;
 
 export type ExternalStepState =
   | 'none'
+  | 'superseded'
   | 'pending_decision'
   | 'ready_to_execute'
   | 'processing'

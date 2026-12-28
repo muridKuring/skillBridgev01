@@ -10,10 +10,26 @@ export const computeCanonicalHash =
     hashUtil.hashObject ||
     hashUtil.default;
 
+const TRAILING_VERSION_TAG_RE = /\s*\(v\d+\)\s*$/i;
+
 /**
- * Payload kanonikal untuk menghitung content_hash business_plans.
- * Fungsi ini juga dipakai ulang di Fase 4 saat user mengedit rencana atau diverifikasi Approval Guard.
- */
+* Memperbarui tag versi (vN) hanya jika berada di akhir judul.
+* Tidak mengubah angka versi di tengah kalimat maupun judul tanpa tag (vN).
+*/
+export function bumpTrailingVersionInTitle(title, nextVersionNumber) {
+    if (typeof title !== 'string') return title;
+    const trimmed = title.trim();
+    if (!TRAILING_VERSION_TAG_RE.test(trimmed)) {
+        return title;
+    }
+    const base = trimmed.replace(TRAILING_VERSION_TAG_RE, '').trimEnd();
+    return base ? `${base} (v${nextVersionNumber})` : `(v${nextVersionNumber})`;
+}
+
+/**
+* Payload kanonikal untuk menghitung content_hash business_plans.
+* Fungsi ini juga dipakai ulang di Fase 4 saat user mengedit rencana atau diverifikasi Approval Guard.
+*/
 export function buildBusinessPlanHashPayload({
     opportunity_id,
     service_description,
@@ -306,7 +322,7 @@ export function createSupabaseToolContext({
             }
 
             // Hitung nomor versi berikutnya untuk asset_type yang sama pada rencana ini
-            const { data: existingAssets } = await dbClient
+            const { data: existingAssets, error: versionFetchErr } = await dbClient
                 .from('business_assets')
                 .select('id, version_number')
                 .eq('business_plan_id', payload.business_plan_id)
@@ -314,22 +330,55 @@ export function createSupabaseToolContext({
                 .eq('asset_type', payload.asset_type)
                 .order('version_number', { ascending: false });
 
+            if (versionFetchErr) {
+                throw new AppError(
+                    'Gagal memeriksa riwayat versi aset bisnis sebelumnya',
+                    {
+                        statusCode: 500,
+                        code: 'ASSET_VERSION_CHECK_ERROR',
+                        details: versionFetchErr.message,
+                    }
+                );
+            }
+
             const nextVersion =
                 existingAssets && existingAssets.length > 0
                     ? existingAssets[0].version_number + 1
                     : 1;
 
             if (existingAssets && existingAssets.length > 0) {
-                await dbClient
+                const { error: deactivateErr } = await dbClient
                     .from('business_assets')
                     .update({ is_current_version: false })
                     .eq('business_plan_id', payload.business_plan_id)
                     .eq('user_id', targetUserId)
                     .eq('asset_type', payload.asset_type);
+
+                if (deactivateErr) {
+                    throw new AppError(
+                        'Gagal memperbarui penanda versi aktif aset sebelumnya',
+                        {
+                            statusCode: 500,
+                            code: 'ASSET_DEACTIVATE_VERSION_ERROR',
+                            details: deactivateErr.message,
+                        }
+                    );
+                }
             }
 
+            // Sinkronkan tag (vN) di akhir judul lalu pakai nilai identik untuk hash & insert
+            const normalizedTitle = bumpTrailingVersionInTitle(
+                payload.title,
+                nextVersion
+            );
+
             const contentHash = computeCanonicalHash(
-                buildBusinessAssetHashPayload(payload)
+                buildBusinessAssetHashPayload({
+                    business_plan_id: payload.business_plan_id,
+                    asset_type: payload.asset_type,
+                    title: normalizedTitle,
+                    content_body: payload.content_body,
+                })
             );
 
             const { data: createdAsset, error: assetErr } = await dbClient
@@ -338,7 +387,7 @@ export function createSupabaseToolContext({
                     business_plan_id: payload.business_plan_id,
                     user_id: targetUserId,
                     asset_type: payload.asset_type,
-                    title: payload.title,
+                    title: normalizedTitle,
                     version_number: nextVersion,
                     is_current_version: true,
                     status: 'draft',

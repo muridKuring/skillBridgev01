@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { formatActivityLogStatus, formatApprovalLevel } from '../../constants/labels';
+import {
+  formatActivityLogStatus,
+  formatApprovalLevel,
+  formatToolName,
+} from '../../constants/labels';
 import { normalizeStepStatus } from '../../services/agentService';
 import type { ActivityLogRecord, ExecutionStep, StepStatus } from '../../types/agent';
 import Badge, { type BadgeTone } from '../ui/Badge';
@@ -98,7 +102,7 @@ export default function ExecutionProgress({
       <div className="mt-4 border-t-2 border-slate-900 pt-3">
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-            Log Aktivitas Backend ({logs.length})
+            Log Aktivitas Server ({logs.length})
           </h4>
           <button
             type="button"
@@ -134,7 +138,9 @@ export default function ExecutionProgress({
                   return (
                     <li key={log.id} className="py-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono font-bold text-slate-950">{log.tool_name}</span>
+                      <span className="font-mono font-bold text-slate-950">
+                        {formatToolName(log.tool_name)}
+                      </span>
                         <div className="flex items-center gap-1.5">
                           {levelLabel && (
                             <Badge tone="neutral" className="text-[10px]">

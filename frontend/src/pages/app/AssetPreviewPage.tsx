@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import AssetCard from '../../components/asset-preview/AssetCard';
 import AssetEditModal from '../../components/asset-preview/AssetEditModal';
 import AssetPreviewModal from '../../components/asset-preview/AssetPreviewModal';
@@ -8,9 +8,16 @@ import PitchSubmitModal from '../../components/asset-preview/PitchSubmitModal';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
-import { ASSET_TYPE_LABELS } from '../../constants/labels';
+import { 
+  ASSET_TYPE_LABELS,
+  WORKFLOW_ITEM_STATUS_LABELS,
+} from '../../constants/labels';
 import { useAssets } from '../../hooks/useAssets';
-import { paths } from '../../routes/paths';
+import {
+  buildAiWorkspaceRevisionPath,
+  paths,
+} from '../../routes/paths';
+import type { AiWorkspaceRevisionState } from '../../types/approval';
 import type { BusinessAssetDTO } from '../../types/asset';
 import { cn } from '../../utils/cn';
 import { triggerFileDownload } from '../../utils/triggerFileDownload';
@@ -24,6 +31,8 @@ interface FeedbackState {
 }
 
 export default function AssetPreviewPage() {
+  const navigate = useNavigate();
+
   const {
     loading,
     errorMessage,
@@ -41,12 +50,14 @@ export default function AssetPreviewPage() {
     versionsByAssetId,
     versionsLoadingId,
     versionsErrorByAssetId,
+    latestRevisionNotesByAssetId,
     pendingActionsOf,
     updateAsset,
     loadVersions,
     createRevision,
     requestDownloadUrl,
     submitAssetApproval,
+    submitPortfolioExportAndPublish,
     reload,
   } = useAssets();
 
@@ -58,6 +69,11 @@ export default function AssetPreviewPage() {
   const [versionAsset, setVersionAsset] = useState<BusinessAssetDTO | null>(null);
   const [confirmRevisionAsset, setConfirmRevisionAsset] =
     useState<BusinessAssetDTO | null>(null);
+
+  const [aiRevisionAsset, setAiRevisionAsset] =
+    useState<BusinessAssetDTO | null>(null);
+  const [aiRevisionNotes, setAiRevisionNotes] = useState('');
+  const [aiRevisionError, setAiRevisionError] = useState('');
 
   const handleOpenVersions = (asset: BusinessAssetDTO) => {
     setVersionAsset(asset);
@@ -125,6 +141,11 @@ export default function AssetPreviewPage() {
     setFeedback({ ok: res.ok, message: res.message });
   };
 
+  const handleSubmitExportAndPublish = async (asset: BusinessAssetDTO) => {
+    const res = await submitPortfolioExportAndPublish(asset.id);
+    setFeedback({ ok: res.ok, message: res.message });
+  };
+
   const handleSubmitPitch = async (
     payload: Parameters<typeof submitAssetApproval>[0],
   ) => {
@@ -143,6 +164,74 @@ export default function AssetPreviewPage() {
       if (versionAsset?.id === targetId) setVersionAsset(null);
       if (previewAsset?.id === targetId) setPreviewAsset(null);
     }
+  };
+
+  const handleOpenAiRevision = (asset: BusinessAssetDTO) => {
+    if (versionAsset?.id === asset.id) setVersionAsset(null);
+    if (previewAsset?.id === asset.id) setPreviewAsset(null);
+
+    const savedRevision =
+      asset.status === 'revision_requested'
+        ? latestRevisionNotesByAssetId[asset.id]
+        : undefined;
+    const savedNote = savedRevision?.revisionNotes ?? '';
+
+    // Jika aset memang Perlu Revisi dan catatan 5–1000 karakter sudah ada,
+    // langsung lompat ke Ruang Kerja AI tanpa meminta user mengetik ulang.
+    if (
+      asset.status === 'revision_requested' &&
+      savedNote.length >= 5 &&
+      savedNote.length <= 1000
+    ) {
+      const state: AiWorkspaceRevisionState = {
+        mode: 'asset-revision',
+        assetId: asset.id,
+        revisionNotes: savedNote,
+        source: 'asset_preview',
+        approvalRequestId: savedRevision?.approvalRequestId,
+        assetTitle: asset.title,
+        assetType: asset.asset_type,
+      };
+      navigate(buildAiWorkspaceRevisionPath(asset.id), { state });
+      return;
+    }
+
+    setAiRevisionError('');
+    setAiRevisionNotes(savedNote);
+    setAiRevisionAsset(asset);
+  };
+
+  const handleConfirmAiRevision = () => {
+    if (!aiRevisionAsset) return;
+    const trimmed = aiRevisionNotes.trim();
+    if (trimmed.length < 5) {
+      setAiRevisionError(
+        'Tulis catatan revisi minimal 5 karakter agar AI tahu bagian yang perlu diubah.',
+      );
+      return;
+    }
+    if (trimmed.length > 1000) {
+      setAiRevisionError('Catatan revisi maksimal 1000 karakter.');
+      return;
+    }
+
+    const target = aiRevisionAsset;
+    const state: AiWorkspaceRevisionState = {
+      mode: 'asset-revision',
+      assetId: target.id,
+      revisionNotes: trimmed,
+      source: 'asset_preview',
+      approvalRequestId:
+        target.status === 'revision_requested'
+          ? latestRevisionNotesByAssetId[target.id]?.approvalRequestId
+          : undefined,
+      assetTitle: target.title,
+      assetType: target.asset_type,
+    };
+    setAiRevisionAsset(null);
+    setAiRevisionNotes('');
+    setAiRevisionError('');
+    navigate(buildAiWorkspaceRevisionPath(target.id), { state });
   };
 
   return (
@@ -252,7 +341,7 @@ export default function AssetPreviewPage() {
                 to={paths.aiWorkspace}
                 className="inline-flex items-center rounded-xl border-2 border-slate-900 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
               >
-                Buka AI Workspace
+                Buka Ruang Kerja AI
               </Link>
             </div>
           </div>
@@ -264,13 +353,13 @@ export default function AssetPreviewPage() {
             <p className="max-w-xl text-sm text-slate-700">
               Rencana bisnis <strong>{opportunityTitle}</strong> sudah siap,
               tetapi draf portofolio HTML, proposal PDF, dan email pitch belum
-              dibuat. Jalankan Workflow pembuatan aset di AI Workspace.
+              dibuat. Jalankan alur kerja pembuatan aset di Ruang Kerja AI.
             </p>
             <Link
               to={paths.aiWorkspace}
               className="inline-flex items-center rounded-xl border-2 border-slate-900 bg-[#FFD600] px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-[3px_3px_0px_#0f172a]"
             >
-              Generate Aset di AI Workspace →
+              Buat Aset di Ruang Kerja AI →
             </Link>
           </div>
         ) : (
@@ -325,6 +414,11 @@ export default function AssetPreviewPage() {
                   onSubmitExport={handleSubmitExport}
                   onSubmitPublish={handleSubmitPublish}
                   onOpenPitchSubmit={setPitchSubmitAsset}
+                  latestRevisionNote={
+                    latestRevisionNotesByAssetId[asset.id]?.revisionNotes ?? null
+                  }
+                  onReviseWithAi={handleOpenAiRevision}
+                  onSubmitExportAndPublish={handleSubmitExportAndPublish}
                 />
               ))}
             </div>
@@ -377,12 +471,13 @@ export default function AssetPreviewPage() {
         }}
         onRequestRevision={setConfirmRevisionAsset}
         onClose={() => setVersionAsset(null)}
+        onReviseWithAi={handleOpenAiRevision}
       />
 
       <Modal
         open={confirmRevisionAsset !== null}
         tone="yellow"
-        title="Buat versi revisi baru?"
+        title="Salin draf manual ke versi baru?"
         onClose={() => {
           if (!revisingAssetId) setConfirmRevisionAsset(null);
         }}
@@ -402,7 +497,7 @@ export default function AssetPreviewPage() {
               }
               onClick={handleConfirmRevision}
             >
-              Buat Revisi Baru
+              Salin Draf Manual
             </Button>
           </>
         }
@@ -419,6 +514,104 @@ export default function AssetPreviewPage() {
             <strong>Draf</strong>. Versi lama tetap tersimpan di Riwayat Versi,
             dan berkas ekspor pada versi baru perlu diajukan ulang.
           </p>
+        )}
+      </Modal>
+
+      <Modal
+        open={aiRevisionAsset !== null}
+        tone="yellow"
+        title="Revisi Aset dengan AI"
+        onClose={() => {
+          setAiRevisionAsset(null);
+          setAiRevisionNotes('');
+          setAiRevisionError('');
+        }}
+        footer={
+          <>
+            <Button
+              onClick={() => {
+                setAiRevisionAsset(null);
+                setAiRevisionNotes('');
+                setAiRevisionError('');
+              }}
+            >
+              Batal
+            </Button>
+            <Button variant="primary" onClick={handleConfirmAiRevision}>
+              Lanjut ke Ruang Kerja AI →
+            </Button>
+          </>
+        }
+      >
+        {aiRevisionAsset && (
+          <div className="space-y-4 text-sm text-slate-800">
+            <p className="leading-relaxed">
+              Tuliskan perubahan yang kamu inginkan untuk{' '}
+              <strong>
+                {ASSET_TYPE_LABELS[aiRevisionAsset.asset_type]} v
+                {aiRevisionAsset.version_number}
+              </strong>
+              . Setelah dijalankan di Ruang Kerja AI, hasilnya akan disimpan
+              sebagai draf versi baru untuk kamu tinjau.
+            </p>
+
+            {aiRevisionAsset.status !== 'revision_requested' && (
+              <div
+                role="note"
+                className="rounded-lg border-2 border-slate-900 bg-[#FFF7CC] p-3 text-xs leading-relaxed text-slate-950"
+              >
+                {aiRevisionAsset.status === 'published' ? (
+                  <>
+                    <strong>Peringatan:</strong> Portofolio versi{' '}
+                    <strong>v{aiRevisionAsset.version_number}</strong> yang
+                    sudah <strong>Dipublikasikan</strong> akan tetap aktif
+                    sampai versi revisi baru selesai dibuat dan kamu setujui
+                    kembali di Pusat Persetujuan.
+                  </>
+                ) : (
+                  <>
+                    <strong>Peringatan:</strong> Aset versi{' '}
+                    <strong>v{aiRevisionAsset.version_number}</strong> yang
+                    berstatus{' '}
+                    <strong>
+                      {WORKFLOW_ITEM_STATUS_LABELS[aiRevisionAsset.status]}
+                    </strong>{' '}
+                    tidak akan ditimpa. AI akan membuat draf versi baru untuk
+                    kamu tinjau sebelum diajukan ulang.
+                  </>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="ai-revision-notes"
+                className="mb-1.5 flex items-center justify-between text-xs font-extrabold text-slate-950"
+              >
+                <span>Catatan revisi untuk AI (wajib 5–1000 karakter)</span>
+                <span className="font-mono font-normal text-slate-600">
+                  {aiRevisionNotes.length}/1000
+                </span>
+              </label>
+              <textarea
+                id="ai-revision-notes"
+                rows={4}
+                maxLength={1000}
+                value={aiRevisionNotes}
+                onChange={(e) => {
+                  setAiRevisionNotes(e.target.value);
+                  if (aiRevisionError) setAiRevisionError('');
+                }}
+                placeholder="Contoh: Perhalus kalimat pembuka agar lebih ramah untuk pemilik UMKM dan tonjolkan estimasi waktu pengerjaan 7 hari."
+                className="w-full resize-y rounded-lg border-2 border-slate-900 bg-white px-3 py-2 text-sm text-slate-950 placeholder:text-slate-400 focus:border-[#0A84FF] focus:outline-none"
+              />
+              {aiRevisionError && (
+                <p role="alert" className="mt-1 text-xs font-bold text-red-700">
+                  {aiRevisionError}
+                </p>
+              )}
+            </div>
+          </div>
         )}
       </Modal>
     </DashboardLayout>

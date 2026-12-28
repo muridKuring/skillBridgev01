@@ -13,10 +13,10 @@ import { createAssetService } from './assetService.js';
 export const STALE_PENDING_THRESHOLD_MS = 3 * 60 * 1000; // 3 menit
 
 /**
- * Menentukan sumber timestamp terbaru untuk pengecekan stale-pending.
- * Memprioritaskan updated_at (Opsi X) agar retry tidak menimpa created_at,
- * dan jatuh ke created_at bila updated_at belum terisi.
- */
+* Menentukan sumber timestamp terbaru untuk pengecekan stale-pending.
+* Memprioritaskan updated_at (Opsi X) agar retry tidak menimpa created_at,
+* dan jatuh ke created_at bila updated_at belum terisi.
+*/
 export function getActionTimestampInfo(action) {
     if (!action) return { field: null, value: null, ms: NaN };
     if (
@@ -45,9 +45,9 @@ export function getActionTimestampInfo(action) {
 }
 
 /**
- * Mengembalikan true hanya jika baris berstatus 'pending' dan umurnya >= thresholdMs.
- * Fail-closed (false) bila timestamp hilang atau tidak valid agar aksi eksternal tak terduplikasi.
- */
+* Mengembalikan true hanya jika baris berstatus 'pending' dan umurnya >= thresholdMs.
+* Fail-closed (false) bila timestamp hilang atau tidak valid agar aksi eksternal tak terduplikasi.
+*/
 export function isStalePendingAction(
     action,
     { nowMs = Date.now(), thresholdMs = STALE_PENDING_THRESHOLD_MS } = {}
@@ -137,6 +137,27 @@ export function createApprovalGuard({
             );
         } else if (approval.target_entity_type === 'business_asset') {
             target = await assetSvc.getAssetById(userId, approval.target_entity_id);
+
+            if (target.is_current_version === false) {
+                throw new AppError(
+                    'Versi aset bisnis ini sudah usang karena versi terbaru telah dibuat. Silakan ajukan persetujuan ulang pada versi terbaru.',
+                    {
+                        statusCode: 409,
+                        code: 'ASSET_VERSION_OUTDATED',
+                    }
+                );
+            }
+
+            if (target.status === 'revision_requested') {
+                throw new AppError(
+                    'Aset bisnis ini sedang menunggu revisi AI. Selesaikan revisi dan ajukan persetujuan ulang sebelum menjalankan aksi eksternal.',
+                    {
+                        statusCode: 409,
+                        code: 'ASSET_REVISION_REQUESTED',
+                    }
+                );
+            }
+
             currentCanonicalHash = computeCanonicalHash(
                 buildBusinessAssetHashPayload(target)
             );

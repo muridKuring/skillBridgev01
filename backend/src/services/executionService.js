@@ -279,12 +279,16 @@ export function createExecutionService({
             const nextAssetStatus =
                 asset.status === 'approved' ? 'finalized' : asset.status;
 
+            const assetUpdatePayload = {
+                status: nextAssetStatus,
+                ...(asset.status === 'published'
+                    ? {}
+                    : { file_url: uploadResult.path }),
+            };
+
             const { data: updatedAsset, error: assetUpdateErr } = await db
                 .from('business_assets')
-                .update({
-                    file_url: uploadResult.path,
-                    status: nextAssetStatus,
-                })
+                .update(assetUpdatePayload)
                 .eq('id', asset.id)
                 .eq('user_id', user.id)
                 .select('*')

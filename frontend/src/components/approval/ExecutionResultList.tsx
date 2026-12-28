@@ -1,14 +1,24 @@
+import { Link } from 'react-router-dom';
 import {
+  APPROVAL_ACTION_LABELS,
   APPROVAL_DECISION_LABELS,
   EXECUTION_STATUS_LABELS,
   formatLabel,
 } from '../../constants/labels';
-import { getApprovalHeading } from '../../services/approvalService';
+import { buildAiWorkspaceRevisionPath } from '../../routes/paths';
+import {
+  canReviseAssetWithAiFromHistory,
+  getApprovalHeading,
+  isOutdatedAssetApproval,
+} from '../../services/approvalService';
 import {
   isLegacyPublishedPortfolioUrl,
   resolvePublicPortfolioUrl,
 } from '../../services/executionService';
-import type { ApprovalItem } from '../../types/approval';
+import type {
+  AiWorkspaceRevisionState,
+  ApprovalItem,
+} from '../../types/approval';
 import { formatStamp } from '../../utils/formatDate';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
@@ -124,6 +134,22 @@ export default function ExecutionResultList({
               execution.execution_status === 'success';
 
             const assetTitle = isAsset ? snapshot.title : 'Rencana Bisnis';
+            const showAiRevisionButton = canReviseAssetWithAiFromHistory(item);
+            const isOutdatedRevisionRow =
+              request.decision === 'revision_requested' &&
+              isOutdatedAssetApproval(request);
+            const aiRevisionState: AiWorkspaceRevisionState | null =
+              showAiRevisionButton && isAsset
+                ? {
+                    mode: 'asset-revision',
+                    assetId: request.target_entity_id,
+                    revisionNotes: request.revision_notes?.trim() ?? '',
+                    source: 'approval_center',
+                    approvalRequestId: request.id,
+                    assetTitle: snapshot.title,
+                    assetType: snapshot.asset_type,
+                  }
+                : null;
 
             return (
               <li
@@ -135,8 +161,10 @@ export default function ExecutionResultList({
                     {getApprovalHeading(request)}
                   </p>
                   <p className="break-words text-xs text-slate-600">
-                    <span className="font-mono">{request.action_type}</span> ·{' '}
-                    Tingkat {request.approval_level} · {formatStamp(timestamp)}
+                    <span>
+                      {formatLabel(APPROVAL_ACTION_LABELS, request.action_type)}
+                    </span>{' '}
+                    · Tingkat {request.approval_level} · {formatStamp(timestamp)}
                   </p>
 
                   {isEmailSuccess && execution.recipient_email && (
@@ -149,13 +177,19 @@ export default function ExecutionResultList({
                   {isLegacyPublicUrl && (
                     <p className="text-xs text-slate-600">
                       Tautan arsip lama tidak tersedia (dipublikasikan sebelum
-                      viewer publik baru aktif).
+                      penampil publik baru aktif).
                     </p>
                   )}
 
                   {request.revision_notes && (
                     <p className="break-words text-xs text-slate-700">
                       Catatan: “{request.revision_notes}”
+                    </p>
+                  )}
+
+                  {isOutdatedRevisionRow && (
+                    <p className="text-xs font-semibold text-slate-600">
+                      Versi revisi terbaru untuk aset ini sudah dibuat.
                     </p>
                   )}
 
@@ -167,6 +201,16 @@ export default function ExecutionResultList({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                  {aiRevisionState && (
+                    <Link
+                      to={buildAiWorkspaceRevisionPath(aiRevisionState.assetId)}
+                      state={aiRevisionState}
+                      className="inline-flex items-center justify-center rounded-xl border-2 border-slate-900 bg-[#FFD600] px-3 py-2 text-xs font-extrabold text-slate-950 shadow-[2px_2px_0px_#0f172a] transition-transform hover:-translate-y-0.5 active:translate-y-0"
+                    >
+                      Revisi dengan AI →
+                    </Link>
+                  )}
+                  
                   {isExportSuccess && execution.business_asset_id && (
                     <Button
                       loading={downloadingAssetId === execution.business_asset_id}

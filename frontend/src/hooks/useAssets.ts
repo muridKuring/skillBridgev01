@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { ApiError } from '../services/api';
+import { ApprovalStateContext } from '../context/ApprovalStateContext';
 import { assetService } from '../services/assetService';
+import { approvalService } from '../services/approvalService';
+import type { ApprovalRequestDTO } from '../types/approval';
 import {
   isAssetEditLocked,
-  isAssetSubmitLocked,
+  canSubmitAssetAction,
   type AssetApprovalActionType,
   type AssetContextResult,
   type AssetDownloadUrlDTO,
   type AssetVersionDTO,
   type BusinessAssetDTO,
+  type LatestAssetRevisionNote,
   type SubmitAssetApprovalPayload,
   type UpdateAssetPayload,
   type PendingAssetApprovalMap,
 } from '../types/asset';
-import type { ActionResult } from '../types/skill';
+import type { ActionResult } from '../types';
 
 export type DownloadAssetResult =
   | { ok: true; message: string; download: AssetDownloadUrlDTO }
@@ -42,6 +46,28 @@ const SUBMIT_SUCCESS_MESSAGES: Record<
 
 const EMPTY_PENDING_APPROVALS: PendingAssetApprovalMap = {};
 
+function buildLatestRevisionNotesMap(
+  rows: ApprovalRequestDTO[],
+): Record<string, LatestAssetRevisionNote> {
+  const sorted = [...rows].sort((a, b) => {
+    const tA = Date.parse(a.decided_at ?? a.created_at) || 0;
+    const tB = Date.parse(b.decided_at ?? b.created_at) || 0;
+    return tB - tA;
+  });
+
+  const map: Record<string, LatestAssetRevisionNote> = {};
+  for (const row of sorted) {
+    const note = row.revision_notes?.trim() ?? '';
+    if (!note || map[row.target_entity_id]) continue;
+    map[row.target_entity_id] = {
+      approvalRequestId: row.id,
+      revisionNotes: note,
+      decidedAt: row.decided_at ?? row.created_at ?? null,
+    };
+  }
+  return map;
+}
+
 /**
  * Pusat logika halaman Pratinjau Aset:
  * - Memuat aset bisnis aktif dari DB (tanpa mock localStorage)
@@ -51,6 +77,8 @@ const EMPTY_PENDING_APPROVALS: PendingAssetApprovalMap = {};
  * - Pengajuan approval nyata via POST /api/approvals (termasuk opsi ganda 2A)
  */
 export function useAssets() {
+  const approvalCtx = useContext(ApprovalStateContext);
+
   const { user } = useAuth();
   const userId = user?.id ?? null;
 
@@ -71,6 +99,9 @@ export function useAssets() {
     Record<string, string | null>
   >({});
 
+  const [latestRevisionNotesByAssetId, setLatestRevisionNotesByAssetId] =
+    useState<Record<string, LatestAssetRevisionNote>>({});
+
   const aliveRef = useRef(true);
 
   useEffect(() => {
@@ -84,11 +115,21 @@ export function useAssets() {
     if (!userId) return;
     let active = true;
 
-    assetService
-      .loadContext()
-      .then((loaded) => {
+    Promise.all([
+      assetService.loadContext(),
+      approvalService
+        .listApprovals({
+          decision: 'revision_requested',
+          targetEntityType: 'business_asset',
+        })
+        .catch(() => [] as ApprovalRequestDTO[]),
+    ])
+      .then(([loaded, revisionApprovals]) => {
         if (!active || !aliveRef.current) return;
         setResult(loaded);
+        setLatestRevisionNotesByAssetId(
+          buildLatestRevisionNotesMap(revisionApprovals),
+        );
         setErrorMessage(null);
       })
       .catch((err) => {
@@ -106,6 +147,7 @@ export function useAssets() {
   const reload = useCallback(() => {
     setResult(null);
     setErrorMessage(null);
+    setLatestRevisionNotesByAssetId({});
     setVersionsByAssetId({});
     setVersionsErrorByAssetId({});
     setAttempt((prev) => prev + 1);
@@ -292,11 +334,13 @@ export function useAssets() {
       if (!target) {
         return { ok: false, message: 'Aset bisnis tidak ditemukan.' };
       }
-      if (isAssetSubmitLocked(target.status)) {
+      if (!canSubmitAssetAction(target, payload.action_type)) {
         return {
           ok: false,
           message:
-            'Aset pada status ini tidak dapat diajukan ulang langsung. Buat versi revisi baru terlebih dahulu.',
+            target.status === 'revision_requested'
+              ? 'Aset ini sedang berstatus Perlu Revisi. Selesaikan revisi dengan AI atau edit draf secara manual terlebih dahulu sebelum mengajukan ulang.'
+              : 'Aset pada status ini tidak dapat diajukan ulang langsung. Gunakan Revisi dengan AI atau Salin Draf Manual terlebih dahulu.',
         };
       }
 
@@ -339,6 +383,8 @@ export function useAssets() {
           invalidateVersionsCache([targetId]);
         }
 
+        approvalCtx?.reload();
+
         return {
           ok: true,
           message: SUBMIT_SUCCESS_MESSAGES[payload.action_type],
@@ -379,7 +425,101 @@ export function useAssets() {
         }
       }
     },
-    [assets, pendingApprovalsByAsset, invalidateVersionsCache],
+    [assets, pendingApprovalsByAsset, invalidateVersionsCache, approvalCtx],
+  );
+
+  const submitPortfolioExportAndPublish = useCallback(
+    async (assetId: string): Promise<{ ok: boolean; message: string }> => {
+      const target = assets?.find((a) => a.id === assetId) ?? null;
+      if (!target || target.asset_type !== 'portfolio_html') {
+        return { ok: false, message: 'Aset portofolio HTML tidak ditemukan.' };
+      }
+      if (target.status === 'revision_requested') {
+        return {
+          ok: false,
+          message:
+            'Aset ini sedang berstatus Perlu Revisi. Selesaikan revisi terlebih dahulu sebelum mengajukan ulang.',
+        };
+      }
+
+      const bundleKey = `${assetId}:export_and_publish`;
+      setSubmittingActionKey(bundleKey);
+      let exportOk = false;
+      let publishOk = false;
+      let exportErr = '';
+      let publishErr = '';
+
+      try {
+        try {
+          await assetService.submitApproval({
+            target_entity_type: 'business_asset',
+            target_entity_id: assetId,
+            action_type: 'export_asset_file',
+            action_metadata: {
+              export_format: 'html',
+            },
+          });
+          exportOk = true;
+        } catch (err) {
+          exportErr = getErrorMessage(
+            err,
+            'Gagal mengajukan Ekspor HTML.',
+          );
+        }
+
+        try {
+          await assetService.submitApproval({
+            target_entity_type: 'business_asset',
+            target_entity_id: assetId,
+            action_type: 'publish_portfolio',
+          });
+          publishOk = true;
+        } catch (err) {
+          publishErr = getErrorMessage(
+            err,
+            'Gagal mengajukan Publikasi Portofolio.',
+          );
+        }
+
+        if (exportOk || publishOk) {
+          const loaded = await assetService.loadContext().catch(() => null);
+          if (aliveRef.current && loaded) {
+            setResult(loaded);
+          }
+          invalidateVersionsCache([assetId]);
+          approvalCtx?.reload();
+        }
+
+        if (exportOk && publishOk) {
+          return {
+            ok: true,
+            message:
+              'Pengajuan Ekspor HTML dan Publikasi Portofolio berhasil dikirim ke Pusat Persetujuan.',
+          };
+        }
+        if (exportOk && !publishOk) {
+          return {
+            ok: false,
+            message: `Ekspor HTML berhasil diajukan, tetapi Publikasi gagal: ${publishErr}`,
+          };
+        }
+        if (!exportOk && publishOk) {
+          return {
+            ok: false,
+            message: `Publikasi Portofolio berhasil diajukan, tetapi Ekspor HTML gagal: ${exportErr}`,
+          };
+        }
+        return {
+          ok: false,
+          message: `Kedua pengajuan gagal dikirim. Ekspor: ${exportErr} · Publikasi: ${publishErr}`,
+        };
+      } finally {
+        if (aliveRef.current) {
+          setSubmittingActionKey(null);
+        }
+      }
+    },
+    [approvalCtx, assets, invalidateVersionsCache],
   );
 
   const authMissing = !userId;
@@ -403,12 +543,14 @@ export function useAssets() {
     versionsByAssetId,
     versionsLoadingId,
     versionsErrorByAssetId,
+    latestRevisionNotesByAssetId,
     pendingActionsOf,
     updateAsset,
     loadVersions,
     createRevision,
     requestDownloadUrl,
     submitAssetApproval,
+    submitPortfolioExportAndPublish,
     reload,
   };
 } 
