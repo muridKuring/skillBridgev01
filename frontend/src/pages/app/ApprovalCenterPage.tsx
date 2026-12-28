@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ASSET_TYPE_LABELS } from '../../constants/labels';
 import { 
@@ -89,6 +89,7 @@ export default function ApprovalCenterPage() {
 
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const reloadPendingRef = useRef(false);
   const navigate = useNavigate();
   const [revisionNotice, setRevisionNotice] = useState<RevisionNotice | null>(
     null,
@@ -108,6 +109,17 @@ export default function ApprovalCenterPage() {
     [],
   );
   const closeToast = useCallback(() => setToast(null), []);
+
+  useEffect(() => {
+    if (!reloadPendingRef.current || ap.loading) return;
+    reloadPendingRef.current = false;
+    notify({
+      ok: !ap.error,
+      message: ap.error
+        ? 'Antrean persetujuan gagal dimuat ulang.'
+        : 'Antrean persetujuan berhasil dimuat ulang.',
+    });
+  }, [ap.error, ap.loading, notify]);
 
   const startFileDownload = useCallback(
     (download: DownloadBannerState): boolean => {
@@ -298,7 +310,13 @@ export default function ApprovalCenterPage() {
             title="Pusat Persetujuan belum bisa dimuat"
             description="Koneksi ke server bermasalah. Coba muat ulang sebentar lagi."
             action={
-              <Button variant="primary" onClick={ap.reload}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  reloadPendingRef.current = true;
+                  ap.reload();
+                }}
+              >
                 Coba lagi
               </Button>
             }

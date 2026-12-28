@@ -11,6 +11,7 @@ import ProtectedRoute from "./components/layout/ProtectedRoute";
 import { ApprovalProvider } from "./context/ApprovalContext";
 import { AuthProvider } from "./context/AuthContext";
 import { NavigationGuardProvider } from "./context/NavigationGuardContext";
+import ToastProvider from "./components/ui/ToastProvider";
 import AiWorkspacePage from "./pages/app/AiWorkspacePage";
 import ApprovalCenterPage from "./pages/app/ApprovalCenterPage";
 import AssetPreviewPage from "./pages/app/AssetPreviewPage";
@@ -28,7 +29,9 @@ function RootLayout() {
     <AuthProvider>
       <NavigationGuardProvider>
         <ApprovalProvider>
-          <Outlet />
+          <ToastProvider>
+            <Outlet />
+          </ToastProvider>
         </ApprovalProvider>
       </NavigationGuardProvider>
     </AuthProvider>

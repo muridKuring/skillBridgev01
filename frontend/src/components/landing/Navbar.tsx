@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
 import { paths } from "../../routes/paths";
@@ -20,9 +21,10 @@ export default function Navbar() {
     const locked = useRef(false);
     const lockTimer = useRef<number | undefined>(undefined);
     const wrapRef = useRef<HTMLDivElement>(null);
+    const toggleRef = useRef<HTMLButtonElement>(null);
 
     const ctaTo = user ? paths.dashboard : "/daftar";
-    const ctaLabel = user ? "Buka Beranda" : "Daftar";
+    const ctaLabel = user ? "Beranda" : "Daftar";
 
     // Menandai bagian yang sedang dilihat saat halaman di-scroll.
     useEffect(() => {
@@ -66,26 +68,46 @@ export default function Navbar() {
     // Menu mobile: tutup dengan Escape atau klik di luar.
     useEffect(() => {
         if (!open) return;
+
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setOpen(false);
+            if (e.key === "Escape") {
+                setOpen(false);
+                toggleRef.current?.focus();
+            }
         };
         const onPointer = (e: PointerEvent) => {
             if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
         };
+        const onResize = () => {
+            if (window.innerWidth >= 1024) setOpen(false);
+        };
         document.addEventListener("keydown", onKey);
         document.addEventListener("pointerdown", onPointer);
+        window.addEventListener("resize", onResize);
         return () => {
             document.removeEventListener("keydown", onKey);
             document.removeEventListener("pointerdown", onPointer);
+            window.removeEventListener("resize", onResize);
         };
     }, [open]);
 
-    const go = (id: SectionId) => {
+    const go = (id: SectionId, event?: ReactMouseEvent<HTMLAnchorElement>) => {
+        event?.preventDefault();
         // Kunci sebentar agar penanda tidak berkedip selama scroll halus berjalan.
         locked.current = true;
         setActive(id);
         setOpen(false);
         window.clearTimeout(lockTimer.current);
+
+        const section = document.getElementById(id);
+        if (section) {
+            section.scrollIntoView({
+                behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                block: "start",
+            });
+            window.history.replaceState(null, "", `#${id}`);
+        }
+
         lockTimer.current = window.setTimeout(() => {
             locked.current = false;
         }, 700);
@@ -94,7 +116,12 @@ export default function Navbar() {
     return (
         <header className="nav-wrap" ref={wrapRef}>
             <div className="nav">
-                <a href="#beranda" className="nav-brand" aria-label="SkillBridge, kembali ke Beranda" onClick={() => go("beranda")}>
+                <a
+                    href="#beranda"
+                    className="nav-brand"
+                    aria-label="SkillBridge, kembali ke Beranda"
+                    onClick={(event) => go("beranda", event)}
+                >
                     <LogoMark className="nav-brand-mark" />
                     <span>
                         <b>Skill</b>Bridge
@@ -109,7 +136,7 @@ export default function Navbar() {
                                     href={`#${link.id}`}
                                     className={`nav-link${active === link.id ? " is-active" : ""}`}
                                     aria-current={active === link.id ? "location" : undefined}
-                                    onClick={() => go(link.id)}
+                                    onClick={(event) => go(link.id, event)}
                                 >
                                     {link.label}
                                 </a>
@@ -136,6 +163,7 @@ export default function Navbar() {
                 <button
                     type="button"
                     className="nav-toggle"
+                    ref={toggleRef}
                     aria-expanded={open}
                     aria-controls="menu-mobile"
                     aria-label={open ? "Tutup menu" : "Buka menu"}
@@ -146,14 +174,20 @@ export default function Navbar() {
                     <span />
                 </button>
 
-                <div id="menu-mobile" className="nav-menu" hidden={!open}>
+                <div
+                    id="menu-mobile"
+                    className="nav-menu"
+                    role="navigation"
+                    aria-label="Navigasi seluler"
+                    hidden={!open}
+                >
                     {links.map((link) => (
                         <a
                             key={link.id}
                             href={`#${link.id}`}
                             className={active === link.id ? "is-active" : undefined}
                             aria-current={active === link.id ? "location" : undefined}
-                            onClick={() => go(link.id)}
+                            onClick={(event) => go(link.id, event)}
                         >
                             {link.label}
                         </a>

@@ -54,7 +54,7 @@ export default function OpportunityCard({
         CARD,
         'sb-rise flex h-full flex-col overflow-hidden transition-all duration-200',
         selected &&
-          '-translate-y-0.5 shadow-[5px_5px_0px_#0f172a] ring-4 ring-[#0A84FF] ring-offset-2 ring-offset-[#FAF6EE]',
+          '-translate-y-0.5 border-[#FFD600] shadow-[5px_5px_0px_#0f172a] ring-2 ring-[#FFD600] ring-offset-2 ring-offset-[#FAF6EE]',
       )}
     >
       <header
@@ -64,7 +64,7 @@ export default function OpportunityCard({
         )}
       >
         <div className="min-w-0">
-          <div className="mb-1 flex items-center gap-2">
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <span
               className={cn(
                 'font-mono text-[10px] tracking-widest',
@@ -74,7 +74,9 @@ export default function OpportunityCard({
             >
               {number}
             </span>
-            {selected && <Badge className="bg-white">Fokus Aktif</Badge>}
+            {selected && (
+              <Badge className="bg-white">Fokus Aktif</Badge>
+            )}
           </div>
           <h2
             id={titleId}

@@ -87,7 +87,7 @@ export default function DashboardLayout({ title, subtitle, children }: Dashboard
         <Topbar title={title} subtitle={subtitle} pending={pendingApprovals} onOpenMenu={() => setMobileOpen(true)} />
         <main
           id="konten-dashboard"
-          className="flex w-full min-w-0 flex-col gap-4 px-2 pb-2 sm:px-3 lg:px-2"
+          className="sb-page-transition flex w-full min-w-0 flex-col gap-4 px-2 pb-2 sm:px-3 lg:px-2"
         >
           {children}
         </main>

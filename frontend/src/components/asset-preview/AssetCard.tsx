@@ -355,7 +355,7 @@ export default function AssetCard({
                 )}
             </div>
 
-            <div className="mt-auto space-y-3 border-t border-slate-300 pt-4">
+            <div className="mt-auto space-y-3 border-t-2 border-slate-900 pt-4">
                 {pendingActions.length > 0 && (
                     <p
                         role="status"

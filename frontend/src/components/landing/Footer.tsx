@@ -21,7 +21,9 @@ export default function Footer() {
                     <div className="footer-id">
                         <p className="eyebrow footer-eyebrow">DARI SKILL KE LAYANAN</p>
                         <p className="footer-brand-name">
-                            Skill<span>Bridge</span>
+                            <a href="#beranda" aria-label="Kembali ke bagian Beranda">
+                                Skill<span>Bridge</span>
+                            </a>
                         </p>
                         <p className="footer-desc">Ubah keterampilan digitalmu menjadi layanan yang siap ditawarkan.</p>
                     </div>
@@ -58,7 +60,13 @@ export default function Footer() {
 
                 <div className="footer-base">
                     <span>© SkillBridge</span>
-                    <span>Skill digital, layanan nyata.</span>
+                    <div className="footer-base-actions">
+                        <span>Skill digital, layanan nyata.</span>
+                        <a className="footer-top" href="#beranda" aria-label="Kembali ke atas">
+                            <span aria-hidden="true">↑</span>
+                            Kembali ke atas
+                        </a>
+                    </div>
                 </div>
             </div>
         </footer>

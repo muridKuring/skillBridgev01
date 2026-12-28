@@ -37,10 +37,17 @@ export default function Features() {
             <h2 id="fitur-judul" className="feat-title">
                 FITUR - <span className="hl">FITUR</span> SKILL<span className="red">BRIDGE</span>
             </h2>
+            <p className="feat-intro">
+                Empat bagian yang saling terhubung, dari mengenali kemampuan hingga menyiapkan layanan yang siap ditawarkan.
+            </p>
 
             <ul className="feat-grid">
-                {features.map((f) => (
-                    <li key={f.key} className="feature">
+                {features.map((f, index) => (
+                    <li
+                        key={f.key}
+                        className="feature sb-rise"
+                        style={{ "--rise-delay": `${index * 90}ms` } as CSSProperties}
+                    >
                         <div className="feature-face">
                             <div className="feature-top">
                                 <span

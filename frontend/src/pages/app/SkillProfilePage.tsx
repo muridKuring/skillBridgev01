@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ConfidenceBadge from '../../components/skill-profile/ConfidenceBadge';
 import SkillAnalysisCard from '../../components/skill-profile/SkillAnalysisCard';
 import SkillProfileForm from '../../components/skill-profile/SkillProfileForm';
@@ -8,6 +8,8 @@ import EmptyState from '../../components/ui/EmptyState';
 import { CARD } from '../../components/ui/Styles';
 import Toast from '../../components/ui/Toast';
 import WhyReasoningModal from '../../components/ui/WhyReasoningModal';
+import { useToast } from '../../context/ToastContext.tsx';
+import { useLeaveGuard } from '../../hooks/useLeaveGuard';
 import { useSkillProfile } from '../../hooks/useSkillProfile';
 import type { ActionResult } from '../../types/skill';
 
@@ -36,8 +38,10 @@ function PageSkeleton() {
 
 export default function SkillProfilePage() {
   const sp = useSkillProfile();
+  const showToast = useToast();
   const [whyOpen, setWhyOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const reloadPendingRef = useRef(false);
 
   const notify = useCallback(
     (r: ActionResult) =>
@@ -50,18 +54,28 @@ export default function SkillProfilePage() {
   );
   const closeToast = useCallback(() => setToast(null), []);
 
-  // Peringatan jika menutup tab saat ada perubahan yang belum disimpan atau analisis sedang berjalan
   useEffect(() => {
-    if (!sp.dirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [sp.dirty]);
+    if (!reloadPendingRef.current || sp.loading) return;
+    reloadPendingRef.current = false;
+    showToast(
+      sp.loadError
+        ? `Profil Skill gagal dimuat ulang: ${sp.loadError}`
+        : 'Profil Skill berhasil dimuat ulang.',
+      sp.loadError ? 'error' : 'success',
+    );
+  }, [showToast, sp.loadError, sp.loading]);
+
+  useLeaveGuard(sp.dirty, {
+    id: 'skill-profile',
+    title: 'Perubahan profil belum disimpan',
+    description: 'Jika meninggalkan halaman sekarang, perubahan pada Profil Skill akan hilang.',
+    warning: 'Simpan perubahan terlebih dahulu, atau pilih “Tetap Tinggalkan” untuk membuangnya.',
+  });
 
   return (
     <DashboardLayout
       title="Profil Skill"
-      subtitle="Identitas keahlian yang dibaca AI Agent"
+      subtitle="Lengkapi tujuan dan keahlian agar rekomendasi peluang lebih relevan."
     >
       {sp.loading ? (
         <PageSkeleton />
@@ -71,7 +85,14 @@ export default function SkillProfilePage() {
             title="Profil belum bisa dimuat"
             description={sp.loadError}
             action={
-              <Button type="button" variant="primary" onClick={sp.reload}>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  reloadPendingRef.current = true;
+                  sp.reload();
+                }}
+              >
                 Coba lagi
               </Button>
             }

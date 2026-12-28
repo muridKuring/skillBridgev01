@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
 import { paths } from "../../routes/paths";
@@ -26,11 +27,62 @@ const decos: Deco[] = [
     { x: "27%", b: "70px", w: 42, r: "173.85deg", c: "#0091ff", low: true },
     { x: "66%", b: "64px", w: 86, h: 36, r: "173.85deg", c: "#0091ff", low: true },
 ];
+const heroTitle = "SkillBridge";
 
 export default function Hero() {
     const { user, loading } = useAuth();
+    const [typedLength, setTypedLength] = useState(() =>
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? heroTitle.length
+            : 0
+    );
     const ctaTo = user ? paths.dashboard : "/daftar";
-    const ctaLabel = user ? "Buka Beranda" : "Mulai Sekarang";
+    const ctaLabel = user ? "Beranda" : "Mulai Sekarang";
+
+    useEffect(() => {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            return;
+        }
+
+        let length = 0;
+        let deleting = false;
+        let timer = 0;
+
+        const typeNext = () => {
+            if (!deleting && length < heroTitle.length) {
+                length += 1;
+                setTypedLength(length);
+                timer = window.setTimeout(typeNext, 90);
+                return;
+            }
+
+            if (!deleting) {
+                timer = window.setTimeout(() => {
+                    deleting = true;
+                    typeNext();
+                }, 2000);
+                return;
+            }
+
+            if (length > 0) {
+                length -= 1;
+                setTypedLength(length);
+                timer = window.setTimeout(typeNext, 45);
+                return;
+            }
+
+            deleting = false;
+            timer = window.setTimeout(typeNext, 250);
+        };
+
+        typeNext();
+        return () => window.clearTimeout(timer);
+    }, []);
+
+    const typedTitle = heroTitle.slice(0, typedLength);
+    const skillPart = typedTitle.slice(0, 5);
+    const bridgePart = typedTitle.slice(5);
 
     return (
         <section id="beranda" className="hero" aria-labelledby="judul-utama">
@@ -57,8 +109,13 @@ export default function Hero() {
 
             <div className="hero-grid">
                 <div className="hero-copy">
-                    <h1 id="judul-utama" className="hero-logo">
-                        Skill<span>Bridge</span>
+                    <h1 id="judul-utama" className="hero-logo" aria-label={heroTitle}>
+                        <span
+                            className="hero-typewriter"
+                            aria-hidden="true"
+                        >
+                            {skillPart}<span>{bridgePart}</span>
+                        </span>
                     </h1>
                     <p className="hero-tag">
                         <span>Dari Skill Jadi</span>
