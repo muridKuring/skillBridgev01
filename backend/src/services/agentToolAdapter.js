@@ -3,6 +3,8 @@ import { env } from '../config/env.js';
 import { createProfileService } from './profileService.js';
 import * as hashUtil from './hashUtil.js';
 import { AppError } from '../utils/AppError.js';
+import { parsePortfolioContentJson } from '../validators/portfolioSchema.js';
+import { renderPortfolioHtml } from './portfolioRenderer.js';
 
 export const computeCanonicalHash =
     hashUtil.computeContentHash ||
@@ -86,6 +88,7 @@ export function createSupabaseToolContext({
     dbClient = supabaseAdmin,
     tavilyApiKey = env.TAVILY_API_KEY,
     fetchFn = globalThis.fetch,
+    portfolioRenderer = renderPortfolioHtml,
 }) {
     const profileSvc = createProfileService({ db: dbClient });
 
@@ -321,6 +324,14 @@ export function createSupabaseToolContext({
                 );
             }
 
+            const hasContentJson = payload.content_json !== undefined;
+            if (hasContentJson && payload.asset_type !== 'portfolio_html') {
+                throw new AppError(
+                    'Data terstruktur (content_json) hanya didukung untuk aset portofolio HTML',
+                    { statusCode: 400, code: 'CONTENT_JSON_NOT_SUPPORTED' }
+                );
+            }
+
             // Hitung nomor versi berikutnya untuk asset_type yang sama pada rencana ini
             const { data: existingAssets, error: versionFetchErr } = await dbClient
                 .from('business_assets')
@@ -346,6 +357,35 @@ export function createSupabaseToolContext({
                     ? existingAssets[0].version_number + 1
                     : 1;
 
+            // Sinkronkan tag (vN) di akhir judul lalu pakai nilai identik untuk render, hash & insert
+            const normalizedTitle = bumpTrailingVersionInTitle(
+                payload.title,
+                nextVersion
+            );
+
+            let normalizedContentJson;
+            let finalContentBody = payload.content_body;
+
+            if (hasContentJson) {
+                normalizedContentJson = parsePortfolioContentJson(payload.content_json);
+                finalContentBody = portfolioRenderer(normalizedContentJson, {
+                    title: normalizedTitle,
+                });
+
+                if (typeof finalContentBody !== 'string' || !finalContentBody.trim()) {
+                    throw new AppError(
+                        'Gagal merender HTML portofolio dari content_json',
+                        { statusCode: 500, code: 'PORTFOLIO_RENDER_ERROR' }
+                    );
+                }
+            } else if (typeof finalContentBody !== 'string' || !finalContentBody.trim()) {
+                throw new AppError(
+                    'Konten draf aset (content_body atau content_json untuk portofolio) wajib diisi',
+                    { statusCode: 400, code: 'ASSET_CONTENT_EMPTY' }
+                );
+            }
+
+            // Nonaktifkan versi lama hanya setelah validasi & render HTML berhasil
             if (existingAssets && existingAssets.length > 0) {
                 const { error: deactivateErr } = await dbClient
                     .from('business_assets')
@@ -366,35 +406,35 @@ export function createSupabaseToolContext({
                 }
             }
 
-            // Sinkronkan tag (vN) di akhir judul lalu pakai nilai identik untuk hash & insert
-            const normalizedTitle = bumpTrailingVersionInTitle(
-                payload.title,
-                nextVersion
-            );
-
             const contentHash = computeCanonicalHash(
                 buildBusinessAssetHashPayload({
                     business_plan_id: payload.business_plan_id,
                     asset_type: payload.asset_type,
                     title: normalizedTitle,
-                    content_body: payload.content_body,
+                    content_body: finalContentBody,
                 })
             );
 
+            const insertPayload = {
+                business_plan_id: payload.business_plan_id,
+                user_id: targetUserId,
+                asset_type: payload.asset_type,
+                title: normalizedTitle,
+                version_number: nextVersion,
+                is_current_version: true,
+                status: 'draft',
+                content_body: finalContentBody,
+                file_url: null,
+                content_hash: contentHash,
+            };
+
+            if (hasContentJson) {
+                insertPayload.content_json = normalizedContentJson;
+            }
+
             const { data: createdAsset, error: assetErr } = await dbClient
                 .from('business_assets')
-                .insert({
-                    business_plan_id: payload.business_plan_id,
-                    user_id: targetUserId,
-                    asset_type: payload.asset_type,
-                    title: normalizedTitle,
-                    version_number: nextVersion,
-                    is_current_version: true,
-                    status: 'draft',
-                    content_body: payload.content_body,
-                    file_url: null,
-                    content_hash: contentHash,
-                })
+                .insert(insertPayload)
                 .select('*')
                 .single();
 

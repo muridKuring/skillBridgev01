@@ -287,7 +287,7 @@ export function formatErrorDetail(errorDetail) {
 */
 export function createActivityLogger({
     userId,
-    defaultModel = 'gemini-3.5-flash',
+    defaultModel = 'gemini-3.5-flash-lite',
     businessPlanId = null,
     approvalRequestId = null,
     onCreateLog = null,

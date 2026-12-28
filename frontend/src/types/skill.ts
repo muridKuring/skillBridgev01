@@ -7,25 +7,47 @@ export type ProficiencyLevel = 'beginner' | 'intermediate' | 'advanced';
 export type InterestLevel = 'low' | 'medium' | 'high';
 export type ConfidenceLevel = 'low' | 'medium' | 'high';
 
+export interface PublicContactItem {
+  label: string;
+  url: string;
+}
+
+export interface DraftPublicContact {
+  label: string;
+  url: string;
+}
+
 export interface SampleProject {
   title: string;
   description: string;
+  role?: string;
+  year?: string;
+  image?: string;
+  link?: string;
   url?: string;
 }
 
 export interface DraftSampleProject {
   title: string;
   description: string;
+  role: string;
+  year: string;
+  image: string;
+  link: string;
   url: string;
 }
 
 export interface SkillProfileRecord {
   id: string;
   user_id?: string;
+  owner_name?: string | null;
   goal_statement: string;
   weekly_available_hours: number;
   income_target: number;
   summary_notes: string | null;
+  public_email?: string | null;
+  photo_url?: string | null;
+  public_contacts?: PublicContactItem[];
   created_at?: string;
   updated_at?: string;
 }
@@ -68,6 +90,9 @@ export interface SkillProfileDraft {
   weekly_available_hours: number;
   income_target: number;
   summary_notes: string;
+  public_email: string;
+  photo_url: string;
+  public_contacts: DraftPublicContact[];
   skills: DraftSkillItem[];
 }
 
@@ -87,9 +112,18 @@ export interface SkillAnalysis {
   createdAt?: string;
 }
 
+export interface PublicContactErrors {
+  label?: string;
+  url?: string;
+}
+
 export interface SkillProjectErrors {
   title?: string;
   description?: string;
+  role?: string;
+  year?: string;
+  image?: string;
+  link?: string;
   url?: string;
 }
 
@@ -104,6 +138,10 @@ export interface ProfileErrors {
   weekly_available_hours?: string;
   income_target?: string;
   summary_notes?: string;
+  public_email?: string;
+  photo_url?: string;
+  public_contacts?: string;
+  publicContactItems?: Record<number, PublicContactErrors>;
   skills?: string;
   skillItems?: Record<string, SkillItemErrors>;
 }

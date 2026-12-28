@@ -1,4 +1,8 @@
-import { WORKFLOW_STAGES, buildSystemPrompt } from '../prompts/systemPrompts.js';
+import {
+    WORKFLOW_STAGES,
+    buildPortfolioContextLines,
+    buildSystemPrompt,
+} from '../prompts/systemPrompts.js';
 import { runAgentOrchestrator } from '../orchestrator/geminiOrchestrator.js';
 import { createTier1Tools } from '../tools/tier1Tools.js';
 
@@ -9,15 +13,12 @@ const ALLOWED_ASSET_TYPES = new Set([
 ]);
 
 const ASSET_TYPE_LABELS = Object.freeze({
-    portfolio_html: 'Halaman Portofolio HTML (satu halaman lengkap HTML5 + CSS responsif)',
+    portfolio_html:
+        'Halaman Portofolio HTML terstruktur (kirim objek content_json sesuai skema; HTML + CSS dirender otomatis oleh server)',
     proposal_pdf: 'Naskah Proposal Penawaran (terstruktur siap diekspor ke PDF)',
     pitch_draft: 'Draf Pesan/Email Pitch Penawaran',
 });
 
-/**
-* Menetralkan tag pembuka/penutup batas konteks agar isi draf atau catatan revisi
-* tidak memecah struktur tag prompt (defense-in-depth).
-*/
 function escapeBoundaryTag(rawText, tagName) {
     const closingRe = new RegExp(`<\\s*\\/\\s*${tagName}\\s*>`, 'gi');
     const openingRe = new RegExp(`<\\s*${tagName}\\b[^>]*>`, 'gi');
@@ -27,11 +28,10 @@ function escapeBoundaryTag(rawText, tagName) {
         .replace(openingRe, `[ESCAPED_OPENING_${tagName.toUpperCase()}]`);
 }
 
-/**
-* Membungkus toolContext.saveBusinessAsset agar pada alur revisi AI:
-* - business_plan_id & asset_type tidak melenceng ke aset lain
-* - penyimpanan tidak terpanggil lebih dari 1 kali dalam 1 sesi revisi
-*/
+function isPlainObject(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 function createScopedRevisionToolContext(toolContext, sourceAsset) {
     if (!toolContext) return toolContext;
 
@@ -79,10 +79,12 @@ function createScopedRevisionToolContext(toolContext, sourceAsset) {
 }
 
 /**
-* Workflow Revisi Aset (F1):
-* Membaca 1 aset sumber + catatan revisi user + konteks rencana & profil ->
-* meminta AI merevisi konten tersebut -> menyimpan tepat 1 versi baru berstatus 'draft' ->
-* berhenti di gerbang HITL (Approval Center).
+* Workflow Revisi Aset (F1 ↔ F2):
+* - Untuk portfolio_html yang sudah punya content_json -> kirim <previous_portfolio_json>
+*   dan minta AI memperbarui content_json (lebih hemat token & menjaga foto/kontak tidak hilang).
+* - Untuk portfolio_html legacy (content_json null) -> kirim <previous_asset_draft>
+*   dan minta AI memigrasikan fakta validnya ke content_json terstruktur.
+* - Untuk proposal_pdf & pitch_draft -> tetap kirim <previous_asset_draft> (content_body).
 */
 export async function runAssetRevisionWorkflow({
     sourceAsset,
@@ -109,8 +111,13 @@ export async function runAssetRevisionWorkflow({
         throw new Error(`asset_type tidak didukung untuk revisi AI: ${sourceAsset.asset_type}`);
     }
 
-    if (typeof sourceAsset.content_body !== 'string' || !sourceAsset.content_body.trim()) {
-        throw new Error('sourceAsset.content_body wajib berisi konten aset sebelumnya');
+    const isPortfolio = sourceAsset.asset_type === 'portfolio_html';
+    const hasStructuredJson = isPortfolio && isPlainObject(sourceAsset.content_json);
+    const hasContentBody =
+        typeof sourceAsset.content_body === 'string' && sourceAsset.content_body.trim().length > 0;
+
+    if (!hasStructuredJson && !hasContentBody) {
+        throw new Error('sourceAsset wajib memiliki content_body atau content_json sebelumnya');
     }
 
     if (!businessPlan?.id) {
@@ -153,27 +160,8 @@ export async function runAssetRevisionWorkflow({
         `- Ruang Lingkup Kerja: ${businessPlan.scope_of_work}`,
         `- Paket Layanan:\n${packageSummary || '  (Belum ada rincian paket)'}`,
         `- Langkah Kerja:\n${checklistSummary || '  (Belum ada rincian checklist)'}`,
+        ...buildPortfolioContextLines({ skillProfile, ownerName }),
     ];
-
-    const trimmedOwnerName = typeof ownerName === 'string' ? ownerName.trim() : '';
-    if (trimmedOwnerName) {
-        contextLines.push(
-            `- Nama Asli Pemilik Aset/Portofolio: "${trimmedOwnerName}" (gunakan nama ini, jangan mengarang nama lain)`
-        );
-    }
-
-    if (skillProfile?.skills?.length > 0) {
-        const sampleProjects = skillProfile.skills.flatMap((s) =>
-            (s.sample_projects || [])
-                .filter((proj) => proj?.title)
-                .map((proj) => `${s.skill_name}: ${proj.title} (${proj.description || ''})`)
-        );
-        if (sampleProjects.length > 0) {
-            contextLines.push(
-                `- Proyek Sampel Nyata Pengguna (gunakan fakta ini, jangan mengarang proyek fiktif):\n  * ${sampleProjects.join('\n  * ')}`
-            );
-        }
-    }
 
     const systemInstruction = buildSystemPrompt(
         WORKFLOW_STAGES.ASSET_REVISION,
@@ -189,10 +177,43 @@ export async function runAssetRevisionWorkflow({
     );
 
     const safeRevisionNotes = escapeBoundaryTag(trimmedNotes, 'user_revision_notes');
-    const safeSourceContent = escapeBoundaryTag(
-        sourceAsset.content_body,
-        'previous_asset_draft'
-    );
+    let previousDraftBlock;
+    let saveInstruction;
+
+    if (hasStructuredJson) {
+        const safePortfolioJson = escapeBoundaryTag(
+            JSON.stringify(sourceAsset.content_json, null, 2),
+            'previous_portfolio_json'
+        );
+        previousDraftBlock = [
+            `<previous_portfolio_json version="${currentVersion}">`,
+            safePortfolioJson,
+            '</previous_portfolio_json>',
+        ].join('\n');
+        saveInstruction = `Panggil save_business_asset tepat 1 kali dengan business_plan_id: "${businessPlan.id}", asset_type: "portfolio_html", title yang konsisten, dan content_json hasil revisi lengkap (pertahankan field lama yang tidak diminta berubah; jangan tulis HTML mentah di content_body).`;
+    } else if (isPortfolio) {
+        const safeSourceContent = escapeBoundaryTag(
+            sourceAsset.content_body,
+            'previous_asset_draft'
+        );
+        previousDraftBlock = [
+            `<previous_asset_draft asset_type="portfolio_html" version="${currentVersion}">`,
+            safeSourceContent,
+            '</previous_asset_draft>',
+        ].join('\n');
+        saveInstruction = `Panggil save_business_asset tepat 1 kali dengan business_plan_id: "${businessPlan.id}", asset_type: "portfolio_html", title yang konsisten, dan content_json hasil revisi lengkap (konversi fakta valid dari draf HTML lama menjadi content_json terstruktur; gunakan "" atau [] jika URL/email/kontak tidak tersedia).`;
+    } else {
+        const safeSourceContent = escapeBoundaryTag(
+            sourceAsset.content_body,
+            'previous_asset_draft'
+        );
+        previousDraftBlock = [
+            `<previous_asset_draft asset_type="${sourceAsset.asset_type}" version="${currentVersion}">`,
+            safeSourceContent,
+            '</previous_asset_draft>',
+        ].join('\n');
+        saveInstruction = `Panggil save_business_asset tepat 1 kali dengan business_plan_id: "${businessPlan.id}", asset_type: "${sourceAsset.asset_type}", title yang konsisten, dan content_body hasil revisi utuh agar tersimpan sebagai draf baru untuk saya tinjau di Approval Center.`;
+    }
 
     const userPrompt = [
         `Revisi draf aset "${assetTitle}" (asset_type: "${sourceAsset.asset_type}", versi v${currentVersion}) menjadi 1 versi baru yang lengkap sesuai catatan revisi berikut.`,
@@ -201,11 +222,9 @@ export async function runAssetRevisionWorkflow({
         safeRevisionNotes,
         '</user_revision_notes>',
         '',
-        `<previous_asset_draft asset_type="${sourceAsset.asset_type}" version="${currentVersion}">`,
-        safeSourceContent,
-        '</previous_asset_draft>',
+        previousDraftBlock,
         '',
-        `Panggil save_business_asset tepat 1 kali dengan business_plan_id: "${businessPlan.id}", asset_type: "${sourceAsset.asset_type}", title yang konsisten, dan content_body hasil revisi utuh agar tersimpan sebagai draf baru untuk saya tinjau di Approval Center.`,
+        saveInstruction,
     ].join('\n');
 
     const scopedToolContext = createScopedRevisionToolContext(toolContext, sourceAsset);

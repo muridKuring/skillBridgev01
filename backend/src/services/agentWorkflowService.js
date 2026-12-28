@@ -391,6 +391,7 @@ export function createAgentWorkflowService({
             servicePackages: packages ?? [],
             checklistItems: checklists ?? [],
             skillProfile: profile,
+            ownerName: profile?.owner_name ?? '',
             toolContext,
             logger,
             apiKey,
@@ -452,12 +453,29 @@ export function createAgentWorkflowService({
             );
         }
 
+        const hasContentBody =
+            typeof sourceAsset.content_body === 'string' &&
+            sourceAsset.content_body.trim().length > 0;
+        const hasContentJson =
+            Boolean(sourceAsset.content_json) &&
+            typeof sourceAsset.content_json === 'object' &&
+            !Array.isArray(sourceAsset.content_json);
+
+        if (!hasContentBody && !hasContentJson) {
+            throw new AppError(
+                'Konten aset sumber kosong sehingga tidak dapat direvisi oleh AI.',
+                {
+                    statusCode: 400,
+                    code: 'ASSET_CONTENT_EMPTY',
+                }
+            );
+        }
+
         const [
             { data: targetPlan, error: planErr },
             { data: checklists },
             { data: packages },
             profile,
-            { data: ownerRow },
         ] = await Promise.all([
             db
                 .from('business_plans')
@@ -476,12 +494,6 @@ export function createAgentWorkflowService({
                 .eq('business_plan_id', sourceAsset.business_plan_id)
                 .order('price_amount', { ascending: true }),
             profileSvc.getSkillProfileWithSkills(userId),
-            // Query ringan terpisah agar perubahan users.name di profileService.js tetap di Fase C
-            db
-                .from('users')
-                .select('name')
-                .eq('id', userId)
-                .maybeSingle(),
         ]);
 
         if (planErr) {
@@ -518,7 +530,7 @@ export function createAgentWorkflowService({
             servicePackages: packages ?? [],
             checklistItems: checklists ?? [],
             skillProfile: profile,
-            ownerName: ownerRow?.name ?? '',
+            ownerName: profile?.owner_name ?? '',
             toolContext,
             logger,
             apiKey,

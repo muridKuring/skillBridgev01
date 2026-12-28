@@ -286,6 +286,16 @@ describe('AI Agent Workflow Pipelines & Service (Tahap 3.5)', () => {
                         limit() { return builder; },
                         maybeSingle() {
                             if (table === 'business_plans') return Promise.resolve({ data: plan, error: null });
+                            if (table === 'skill_profiles') {
+                                return Promise.resolve({
+                                    data: {
+                                        id: 'profile-demo',
+                                        user_id: 'user-demo',
+                                        users: { name: 'Raka Pratama' },
+                                    },
+                                    error: null,
+                                });
+                            }
                             if (table === 'users') return Promise.resolve({ data: { name: 'Raka Pratama' }, error: null });
                             if (table === 'business_assets') return Promise.resolve({ data: latestAsset, error: null });
                             return Promise.resolve({ data: null, error: null });

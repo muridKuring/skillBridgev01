@@ -8,6 +8,7 @@ import type {
   BusinessAssetType,
   CreateAssetRevisionResponse,
   PendingAssetApprovalMap,
+  PortfolioContentJson,
   SubmitAssetApprovalPayload,
   UpdateAssetPayload,
 } from '../types/asset';
@@ -52,11 +53,66 @@ function toSafeNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(num) ? num : fallback;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function normalizePortfolioContentJson(
+  raw: unknown,
+): PortfolioContentJson | null {
+  if (!isPlainObject(raw)) return null;
+
+  const toStr = (v: unknown) =>
+    typeof v === 'string'
+      ? v
+      : typeof v === 'number' && Number.isFinite(v)
+        ? String(v)
+        : '';
+
+  return {
+    name: toStr(raw.name),
+    role: toStr(raw.role),
+    photo: toStr(raw.photo),
+    email: toStr(raw.email),
+    headline: toStr(raw.headline),
+    about: toStr(raw.about),
+    contacts: Array.isArray(raw.contacts)
+      ? raw.contacts
+          .filter(isPlainObject)
+          .map((c) => ({ label: toStr(c.label), url: toStr(c.url) }))
+      : [],
+    projects: Array.isArray(raw.projects)
+      ? raw.projects.filter(isPlainObject).map((p) => ({
+          title: toStr(p.title),
+          role: toStr(p.role),
+          year: toStr(p.year),
+          image: toStr(p.image),
+          link: toStr(p.link),
+          description: toStr(p.description),
+        }))
+      : [],
+    services: Array.isArray(raw.services)
+      ? raw.services.filter(isPlainObject).map((s) => ({
+          name: toStr(s.name),
+          detail: toStr(s.detail),
+          price: toStr(s.price),
+        }))
+      : [],
+    skills: Array.isArray(raw.skills)
+      ? raw.skills.filter((s): s is string => typeof s === 'string')
+      : [],
+  };
+}
+
 function normalizeAsset(raw: BusinessAssetDTO): BusinessAssetDTO {
   return {
     ...raw,
     title: String(raw.title ?? ''),
     content_body: String(raw.content_body ?? ''),
+    content_json:
+      raw.asset_type === 'portfolio_html'
+        ? normalizePortfolioContentJson(raw.content_json)
+        : null,
     version_number: toSafeNumber(raw.version_number, 1),
     is_current_version: Boolean(raw.is_current_version),
     file_url: raw.file_url ?? null,

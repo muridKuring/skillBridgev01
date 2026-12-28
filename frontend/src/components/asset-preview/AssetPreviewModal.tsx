@@ -205,8 +205,10 @@ function PortfolioPreviewBody({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-700">
-          Pratinjau dijalankan dalam sandbox terisolasi (skrip dimatikan).
-          Tautan publik tab baru aktif setelah disetujui &amp; dipublikasikan.
+          Pratinjau draf menampilkan tata letak utuh dalam sandbox terisolasi
+          (skrip, form mailto, dan tautan luar dimatikan sementara). Seluruh
+          fitur interaktif aktif di tautan publik setelah dipublikasikan di
+          Pusat Persetujuan.
         </p>
         <button
           type="button"

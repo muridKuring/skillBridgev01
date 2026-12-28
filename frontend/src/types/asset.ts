@@ -102,6 +102,7 @@ export interface BusinessAssetDTO {
   content_hash: string;
   created_at: string;
   updated_at: string;
+  content_json?: PortfolioContentJson | null;
 }
 
 export type AssetVersionDTO = BusinessAssetDTO;
@@ -110,6 +111,7 @@ export type AssetVersionDTO = BusinessAssetDTO;
 export interface UpdateAssetPayload {
   title?: string;
   content_body?: string;
+  content_json?: PortfolioContentJson;
 }
 
 export interface CreateAssetRevisionResponse {
@@ -196,4 +198,37 @@ export interface LatestAssetRevisionNote {
   approvalRequestId: string;
   revisionNotes: string;
   decidedAt: string | null;
+}
+
+export interface PortfolioContact {
+  label: string;
+  url: string;
+}
+
+export interface PortfolioProject {
+  title: string;
+  role: string;
+  year: string;
+  image: string;
+  link: string;
+  description: string;
+}
+
+export interface PortfolioService {
+  name: string;
+  detail: string;
+  price: string;
+}
+
+export interface PortfolioContentJson {
+  name: string;
+  role: string;
+  photo: string;
+  email: string;
+  headline: string;
+  about: string;
+  contacts: PortfolioContact[];
+  projects: PortfolioProject[];
+  services: PortfolioService[];
+  skills: string[];
 }

@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import PDFDocument from 'pdfkit';
 import { AppError } from '../utils/AppError.js';
+import { escapeHtml } from './portfolioRenderer.js';
 
 function formatIndonesianDate(date = new Date()) {
     return new Intl.DateTimeFormat('id-ID', {
@@ -270,19 +271,20 @@ export function createPdfService({ PDFDocumentClass = PDFDocument } = {}) {
         }
 
         const raw = String(asset.content_body).trim();
+        const safeTitle = escapeHtml(asset.title || 'Portofolio SkillBridge');
         const wrappedHtml = /^<!doctype html>/i.test(raw) || /^<html/i.test(raw)
             ? raw
             : `<!DOCTYPE html>
-        <html lang="id">
-        <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>${asset.title || 'Portofolio SkillBridge'}</title>
-        </head>
-        <body>
-        ${raw}
-        </body>
-        </html>`;
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${safeTitle}</title>
+</head>
+<body>
+${raw}
+</body>
+</html>`;
 
         return Buffer.from(wrappedHtml, 'utf-8');
     }
