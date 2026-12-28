@@ -2,10 +2,10 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { assetService } from '../services/assetService.js';
 import { pdfService } from '../services/pdfService.js';
 
-// sandbox memberi origin unik (null) agar aman dari XSS/akses sesi SkillBridge,
-// sementara allow-scripts & allow-popups menjaga Tailwind CDN serta tautan CTA (mis. WA) tetap berjalan.
+// allow-forms diperlukan agar event submit form mailto: di portofolio dapat berjalan
+// sementara form-action 'none' tetap memblokir pengiriman POST/GET ke server luar.
 const PORTFOLIO_VIEWER_CSP = [
-    'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox',
+    'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox',
     "connect-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",

@@ -1,4 +1,3 @@
-// backend/src/controllers/profileController.js
 import { profileService } from '../services/profileService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { sendSuccess } from '../utils/apiResponse.js';
@@ -15,7 +14,8 @@ export const getMyProfile = asyncHandler(async (req, res) => {
 });
 
 export const upsertMyProfile = asyncHandler(async (req, res) => {
-  const profile = await profileService.upsertSkillProfile(req.user.id, req.body);
+  const payload = req.validated?.body ?? req.body;
+  const profile = await profileService.upsertSkillProfile(req.user.id, payload);
 
   return sendSuccess(res, {
     data: { profile },
@@ -33,7 +33,8 @@ export const listMySkills = asyncHandler(async (req, res) => {
 });
 
 export const addMySkill = asyncHandler(async (req, res) => {
-  const skill = await profileService.createUserSkill(req.user.id, req.body);
+  const payload = req.validated?.body ?? req.body;
+  const skill = await profileService.createUserSkill(req.user.id, payload);
 
   return sendSuccess(res, {
     statusCode: 201,
@@ -44,7 +45,8 @@ export const addMySkill = asyncHandler(async (req, res) => {
 
 export const updateMySkill = asyncHandler(async (req, res) => {
   const { skillId } = req.validated.params;
-  const skill = await profileService.updateUserSkill(req.user.id, skillId, req.body);
+  const payload = req.validated?.body ?? req.body;
+  const skill = await profileService.updateUserSkill(req.user.id, skillId, payload);
 
   return sendSuccess(res, {
     data: { skill },

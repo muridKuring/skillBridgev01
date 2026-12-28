@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatActivityLogStatus } from '../constants/labels';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ApprovalStateContext } from '../context/ApprovalStateContext';
+import { 
+  formatActivityLogStatus, 
+  formatToolName,
+} from '../constants/labels';
 import { useAuth } from '../context/useAuth';
 import {
   agentService,
   buildStepsFromBackend,
   buildTasksFromSummary,
+  extractRevisedAsset,
   getErrorMessage,
   summarizeWorkflowResult,
 } from '../services/agentService';
@@ -18,9 +23,15 @@ import type {
   AgentSession,
   AgentWorkflowSummary,
   ChatMessage,
+  RerunWorkflowKind,
   WorkflowKind,
 } from '../types/agent';
+import type { BusinessAssetDTO } from '../types';
 import { useLeaveGuard } from './useLeaveGuard';
+
+export type RunAssetRevisionResult =
+  | { ok: true; message: string; asset: BusinessAssetDTO | null }
+  | { ok: false; message: string };
 
 let messageCounter = 0;
 const nextMessageId = () => `msg-${Date.now()}-${messageCounter++}`;
@@ -30,12 +41,15 @@ const WORKFLOW_START_LABEL: Record<WorkflowKind, string> = {
   business_plan: 'Menyusun Rencana Bisnis & Paket Harga ke server…',
   asset_generation:
     'Membuat Draf Aset Bisnis ke server (menunggu persetujuan sebelum eksekusi)…',
+  asset_revision:
+    'Merevisi aset bisnis dengan AI ke server (menyimpan draf versi baru)…',
 };
 
 const WORKFLOW_GUARD_LABEL: Record<WorkflowKind, string> = {
   skill_opportunity: 'Analisis Skill & Riset Peluang',
   business_plan: 'Penyusunan Rencana Bisnis',
   asset_generation: 'Pembuatan Draf Aset Bisnis',
+  asset_revision: 'Revisi Aset Bisnis dengan AI',
 };
 
 const WORKFLOW_KEYWORD_REGEX =
@@ -57,6 +71,8 @@ interface TelemetryState {
 
 /** Seluruh data halaman Ruang Kerja AI: konteks skill, 3 alur kerja nyata, dan log aktivitas server. */
 export function useAgentExecution() {
+  const approvalCtx = useContext(ApprovalStateContext);
+
   const { user } = useAuth();
   const userId = user?.id ?? 'guest';
 
@@ -274,7 +290,7 @@ export function useAgentExecution() {
   );
 
   const runWorkflow = useCallback(
-    async (kind: WorkflowKind, note?: string, retryId?: string) => {
+    async (kind: RerunWorkflowKind, note?: string, retryId?: string) => {
       if (activeWorkflow !== null) return;
 
       if (kind === 'skill_opportunity' && !profileReady) {
@@ -393,6 +409,90 @@ export function useAgentExecution() {
     ],
   );
 
+  const runAssetRevision = useCallback(
+    async ({
+      assetId,
+      revisionNotes,
+    }: {
+      assetId: string;
+      revisionNotes: string;
+    }): Promise<RunAssetRevisionResult> => {
+      if (activeWorkflow !== null) {
+        return {
+          ok: false,
+          message:
+            'Masih ada proses AI lain yang sedang berjalan. Tunggu hingga selesai sebelum merevisi aset.',
+        };
+      }
+
+      const trimmedNotes = revisionNotes.trim();
+      if (trimmedNotes.length < 5 || trimmedNotes.length > 1000) {
+        return {
+          ok: false,
+          message: 'Catatan revisi wajib antara 5 hingga 1000 karakter.',
+        };
+      }
+
+      setActiveWorkflow('asset_revision');
+      setRetryingStepId(null);
+      appendMessages([
+        {
+          id: nextMessageId(),
+          role: 'agent',
+          text: WORKFLOW_START_LABEL.asset_revision,
+        },
+      ]);
+
+      try {
+        const result = await agentService.runAssetRevision({
+          assetId,
+          revisionNotes: trimmedNotes,
+        });
+
+        const revisedAsset = extractRevisedAsset(result);
+        const summaryText = summarizeWorkflowResult('asset_revision', result);
+
+        if (isMountedRef.current && activeUserIdRef.current === userId) {
+          appendMessages([
+            { id: nextMessageId(), role: 'agent', text: summaryText },
+          ]);
+
+          const updatedContext = await skillService.load().catch(() => null);
+          if (
+            isMountedRef.current &&
+            activeUserIdRef.current === userId &&
+            updatedContext
+          ) {
+            setContextState({ userId, data: updatedContext, error: false });
+          }
+          await refreshTelemetry();
+          approvalCtx?.reload();
+        }
+
+        return { ok: true, message: summaryText, asset: revisedAsset };
+      } catch (err) {
+        const msg = getErrorMessage(err);
+        if (isMountedRef.current && activeUserIdRef.current === userId) {
+          appendMessages([
+            {
+              id: nextMessageId(),
+              role: 'agent',
+              text: `Revisi aset gagal: ${msg}`,
+            },
+          ]);
+          await refreshTelemetry();
+        }
+        return { ok: false, message: msg };
+      } finally {
+        if (isMountedRef.current && activeUserIdRef.current === userId) {
+          setActiveWorkflow(null);
+          setRetryingStepId(null);
+        }
+      }
+    },
+    [activeWorkflow, appendMessages, refreshTelemetry, approvalCtx, userId],
+  );
+
   const send = useCallback(
     (rawText: string) => {
       const text = rawText.trim();
@@ -420,7 +520,7 @@ export function useAgentExecution() {
           const totalLogs = refreshed.logs.length;
           const latest = refreshed.logs[0];
           const latestInfo = latest
-            ? ` Log terakhir: ${latest.tool_name} (${formatActivityLogStatus(latest.status)}).`
+            ? ` Log terakhir: ${formatToolName(latest.tool_name)} (${formatActivityLogStatus(latest.status)}).`
             : '';
           const completedExternal = [
             s.exportAction.state === 'succeeded' ? 'ekspor berkas' : null,
@@ -572,6 +672,7 @@ export function useAgentExecution() {
     pendingApprovalsCount: summary?.pendingApprovalsCount ?? 0,
     send,
     runWorkflow,
+    runAssetRevision,
     retryStep,
     toggleTask,
     reset,

@@ -5,7 +5,11 @@ import {
   formatLabel,
 } from '../../constants/labels';
 import { useAuth } from '../../context/useAuth';
-import { getApprovalHeading } from '../../services/approvalService';
+import { paths } from '../../routes/paths';
+import {
+  getApprovalHeading,
+  isOutdatedAssetApproval,
+} from '../../services/approvalService';
 import type {
   ApprovalDecisionAction,
   ApprovalItem,
@@ -124,7 +128,7 @@ function BusinessPlanSnapshotModal({
         {checklist.length > 0 && (
           <div>
             <h4 className="mb-2 font-extrabold text-slate-950">
-              Checklist Rencana ({checklist.length} langkah)
+              Daftar Periksa Rencana ({checklist.length} langkah)
             </h4>
             <ul className="space-y-1.5 rounded-lg border-2 border-slate-900 bg-white p-3 text-xs">
               {checklist.map((step) => (
@@ -183,9 +187,12 @@ export default function ApprovalCard({
   const quotaFull = isEmail && quota.sent >= quota.limit;
 
   const emailMeta = isAsset ? snapshot.action_metadata : undefined;
-  const approveDisabled = isStale || (isTier3 && !confirmed);
+  const isOutdatedVersion = isOutdatedAssetApproval(request);
+  const approveDisabled = isStale || isOutdatedVersion || (isTier3 && !confirmed);
 
-  const hint = isStale
+  const hint = isOutdatedVersion
+  ? 'Versi aset ini sudah usang. Tombol Setuju dan Minta Revisi dikunci; gunakan Tolak untuk merapikan antrean.'
+  : isStale
     ? 'Tombol Setuju dikunci karena draf berubah atau target tidak lagi ditemukan.'
     : isTier3 && !confirmed
       ? 'Centang konfirmasi akhir untuk mengaktifkan tombol Setuju.'
@@ -206,11 +213,21 @@ export default function ApprovalCard({
     : null;
 
   const handleRevise = () => {
+    if (isOutdatedVersion) {
+      setError(
+        'Versi aset ini sudah usang karena ada versi terbaru. Tolak pengajuan ini untuk merapikan antrean.',
+      );
+      return;
+    }
     const trimmed = note.trim();
     if (trimmed.length < MIN_REVISION_NOTE) {
       setError(
         `Tulis catatan revisi minimal ${MIN_REVISION_NOTE} karakter agar jelas bagian yang perlu diubah.`,
       );
+      return;
+    }
+    if (trimmed.length > MAX_REVISION_NOTE) {
+      setError(`Catatan revisi maksimal ${MAX_REVISION_NOTE} karakter.`);
       return;
     }
     setError('');
@@ -231,23 +248,27 @@ export default function ApprovalCard({
       index={index}
       className="h-full"
     >
-      {isStale && (
+      {(isStale || isOutdatedVersion) && (
         <div
           role="alert"
           className="mb-3 rounded-lg border-2 border-slate-900 bg-[#FFF7CC] p-3 text-xs text-slate-950 space-y-2"
         >
           <p className="font-extrabold">
-            {request.integrity?.target_exists === false
-              ? 'Target tidak lagi ditemukan'
-              : 'Draf berubah setelah diajukan (usang)'}
+            {isOutdatedVersion
+              ? 'Versi aset ini sudah usang'
+              : request.integrity?.target_exists === false
+                ? 'Target tidak lagi ditemukan'
+                : 'Draf berubah setelah diajukan (usang)'}
           </p>
           <p>
-            {request.integrity?.target_exists === false
-              ? 'Item asal tidak dapat diverifikasi oleh server. Tolak pengajuan ini atau periksa kembali halaman terkait.'
-              : 'Sidik jari konten (SHA-256) tidak lagi cocok dengan snapshot ini. Tolak pengajuan lalu ajukan ulang versi terbaru agar isi yang disetujui akurat.'}
+            {isOutdatedVersion
+              ? 'Sudah ada versi terbaru untuk aset ini. Kamu tetap bisa menekan Tolak untuk merapikan antrean tanpa mengubah status historis versi lama.'
+              : request.integrity?.target_exists === false
+                ? 'Item asal tidak dapat diverifikasi oleh server. Tolak pengajuan ini atau periksa kembali halaman terkait.'
+                : 'Sidik jari konten (SHA-256) tidak lagi cocok dengan salinan pengajuan ini. Tolak pengajuan lalu ajukan ulang versi terbaru agar isi yang disetujui akurat.'}
           </p>
           <Button
-            to={isPlan ? '/business-plan' : '/asset-preview'}
+            to={isPlan ? paths.businessPlan : paths.assetPreview}
             className="text-xs"
           >
             Buka {formatLabel(TARGET_ENTITY_TYPE_LABELS, request.target_entity_type)} →
@@ -269,7 +290,7 @@ export default function ApprovalCard({
           <p className="font-extrabold text-slate-950">{snapshot.title}</p>
           <p className="text-xs text-slate-700">
             {isPublish
-              ? 'Halaman portofolio ini akan dipublikasikan ke viewer publik SkillBridge setelah disetujui dan dieksekusi.'
+              ? 'Halaman portofolio ini akan dipublikasikan ke tautan publik SkillBridge setelah disetujui dan dieksekusi.'
               : formatHint
                 ? `Format ekspor: ${formatHint}.`
                 : `Versi v${snapshot.version_number} akan ditandai final.`}
@@ -282,7 +303,7 @@ export default function ApprovalCard({
           </p>
           <p className="text-xs text-slate-700">
             Target klien: {snapshot.target_client} ·{' '}
-            {snapshot.checklist_items?.length ?? 0} checklist ·{' '}
+            {snapshot.checklist_items?.length ?? 0} daftar periksa ·{' '}
             {snapshot.service_packages?.length ?? 0} paket layanan.
           </p>
         </div>
@@ -290,7 +311,7 @@ export default function ApprovalCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Badge mono className="bg-white">
-          {request.action_type}
+          {formatLabel(APPROVAL_ACTION_LABELS, request.action_type)}
         </Badge>
         <Badge tone="blue">Menunggu Keputusan</Badge>
         <span className="text-[11px] text-slate-600">
@@ -318,7 +339,7 @@ export default function ApprovalCard({
             }
             helperNote={
               isPublish
-                ? 'Pengingat privasi (PII): jangan cantumkan NIK, kata sandi, alamat rumah lengkap, atau nomor pribadi sensitif di halaman portofolio publik.'
+                ? 'Pengingat privasi (data pribadi sensitif): jangan cantumkan NIK, kata sandi, alamat rumah lengkap, atau nomor pribadi sensitif di halaman portofolio publik.'
                 : `Aksi "${formatLabel(APPROVAL_ACTION_LABELS, request.action_type)}" bersifat eksternal dan dijalankan pada langkah berikutnya setelah disetujui.`
             }
           />
@@ -373,7 +394,7 @@ export default function ApprovalCard({
           emailMeta={emailMeta}
           isDemoMode={isDemoMode}
           allowPublicLink={false}
-          snapshotNotice={`Snapshot pengajuan · v${snapshot.version_number} · Belum dieksekusi ke layanan eksternal.`}
+          snapshotNotice={`Salinan pengajuan · v${snapshot.version_number} · Belum dieksekusi ke layanan eksternal.`}
           onClose={() => setPreviewOpen(false)}
         />
       )}

@@ -68,6 +68,7 @@ export interface ApprovalIntegrity {
   is_hash_valid: boolean;
   target_exists: boolean;
   current_target_status: WorkflowItemStatus | null;
+  is_current_version?: boolean | null;
 }
 
 /** Baris tabel approval_requests (dengan integrity opsional dari ?include_integrity=true). */
@@ -217,4 +218,24 @@ export interface RevisionNotice {
 
 export interface SendPitchOverrides {
   email_subject?: string;
+}
+
+/** Notice khusus F1 (Opsi B) setelah business_asset ditandai Perlu Revisi tanpa clone. */
+export interface AssetAiRevisionNotice {
+  approvalRequestId: string;
+  assetId: string;
+  assetTitle: string;
+  assetType: BusinessAssetType;
+  revisionNotes: string;
+}
+
+/** State navigasi lintas halaman menuju /ai-workspace untuk Revisi Aset dengan AI (F1). */
+export interface AiWorkspaceRevisionState {
+  mode: 'asset-revision';
+  assetId: string;
+  revisionNotes: string;
+  source: 'approval_center' | 'asset_preview';
+  approvalRequestId?: string;
+  assetTitle?: string;
+  assetType?: BusinessAssetType;
 }

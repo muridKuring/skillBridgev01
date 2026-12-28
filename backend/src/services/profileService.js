@@ -1,6 +1,12 @@
-// backend/src/services/profileService.js
 import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
+
+const OPTIONAL_PROFILE_FIELDS = [
+  'summary_notes',
+  'public_email',
+  'photo_url',
+  'public_contacts',
+];
 
 export function createProfileService({ db = supabaseAdmin } = {}) {
   /**
@@ -24,8 +30,8 @@ export function createProfileService({ db = supabaseAdmin } = {}) {
   }
 
   /**
-   * Ambil profil keterampilan lengkap beserta daftar user_skills.
-   * Fungsi ini juga akan dipanggil langsung oleh tool AI Agent `get_user_skills` di Fase 3.
+   * Ambil profil keterampilan lengkap beserta daftar user_skills dan owner_name dari public.users.
+   * Fungsi ini juga dipanggil langsung oleh tool AI Agent `get_user_skills`.
    */
   async function getSkillProfileWithSkills(userId) {
     const profile = await findProfileByUserId(userId);
@@ -33,27 +39,50 @@ export function createProfileService({ db = supabaseAdmin } = {}) {
       return null;
     }
 
-    const { data: skills, error } = await db
-      .from('user_skills')
-      .select('*')
-      .eq('skill_profile_id', profile.id)
-      .order('created_at', { ascending: true });
+    const [skillsResult, userResult] = await Promise.all([
+      db
+        .from('user_skills')
+        .select('*')
+        .eq('skill_profile_id', profile.id)
+        .order('created_at', { ascending: true }),
+      db
+        .from('users')
+        .select('name')
+        .eq('id', userId)
+        .maybeSingle(),
+    ]);
 
-    if (error) {
+    if (skillsResult.error) {
       throw new AppError('Gagal mengambil daftar keterampilan pengguna', {
         statusCode: 500,
         code: 'SKILLS_FETCH_ERROR',
       });
     }
 
+    if (userResult.error) {
+      throw new AppError('Gagal mengambil nama pemilik profil', {
+        statusCode: 500,
+        code: 'PROFILE_OWNER_FETCH_ERROR',
+      });
+    }
+
+    const rawOwnerName = userResult.data?.name;
+    const ownerName =
+      typeof rawOwnerName === 'string' && rawOwnerName.trim().length > 0
+        ? rawOwnerName.trim()
+        : null;
+
     return {
       ...profile,
-      skills: skills ?? [],
+      owner_name: ownerName,
+      skills: skillsResult.data ?? [],
     };
   }
 
   /**
    * Buat atau perbarui profil keterampilan user (1 user = 1 skill_profile).
+   * Field opsional hanya ikut ditulis jika !== undefined agar pemanggilan parsial
+   * tidak menimpa data yang sudah tersimpan.
    */
   async function upsertSkillProfile(userId, payload) {
     const record = {
@@ -61,8 +90,13 @@ export function createProfileService({ db = supabaseAdmin } = {}) {
       goal_statement: payload.goal_statement,
       weekly_available_hours: payload.weekly_available_hours,
       income_target: payload.income_target,
-      summary_notes: payload.summary_notes ?? null,
     };
+
+    for (const field of OPTIONAL_PROFILE_FIELDS) {
+      if (payload[field] !== undefined) {
+        record[field] = payload[field];
+      }
+    }
 
     const { data, error } = await db
       .from('skill_profiles')

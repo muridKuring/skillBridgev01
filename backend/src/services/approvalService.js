@@ -33,7 +33,38 @@ const ACTION_POLICY = Object.freeze({
 
 function shouldCheckIntegrity(row) {
     if (row.decision === 'pending') return true;
-    return row.decision === 'approved' && row.action_type !== 'finalize_version';
+    if (row.decision === 'approved' && row.action_type !== 'finalize_version') {
+        return true;
+    }
+    return (
+        row.decision === 'revision_requested' &&
+        row.target_entity_type === 'business_asset'
+    );
+}
+
+const PORTFOLIO_PAIRED_ACTIONS = new Set([
+    'export_asset_file',
+    'publish_portfolio',
+]);
+const PRESERVED_PORTFOLIO_STATUSES = new Set([
+    'approved',
+    'finalized',
+    'published',
+]);
+const ASSET_STATUS_RANK = Object.freeze({
+    draft: 0,
+    pending_approval: 1,
+    approved: 2,
+    finalized: 3,
+    published: 4,
+});
+
+function isPortfolioPairedAction(entityType, assetType, actionType) {
+    return (
+        entityType === 'business_asset' &&
+        assetType === 'portfolio_html' &&
+        PORTFOLIO_PAIRED_ACTIONS.has(actionType)
+    );
 }
 
 export function createApprovalService({
@@ -146,6 +177,7 @@ export function createApprovalService({
                     ),
                     target_exists: Boolean(targetInfo?.entity),
                     current_target_status: targetInfo?.entity?.status ?? null,
+                    is_current_version: targetInfo?.entity?.is_current_version ?? null,
                 },
             };
         });
@@ -196,6 +228,19 @@ export function createApprovalService({
         }
 
         if (
+            target_entity_type === 'business_asset' &&
+            entity.is_current_version === false
+        ) {
+            throw new AppError(
+                'Versi aset bisnis ini sudah usang karena ada versi terbaru. Silakan ajukan persetujuan pada versi aktif terbaru.',
+                {
+                    statusCode: 409,
+                    code: 'ASSET_VERSION_OUTDATED',
+                }
+            );
+        }
+
+        if (
             action_type === 'finalize_version' &&
             ['finalized', 'published'].includes(entity.status)
         ) {
@@ -229,16 +274,27 @@ export function createApprovalService({
             );
         }
 
-        // Sinkronkan content_hash terbaru di tabel target & ubah status ke pending_approval
+        // Untuk pasangan Ekspor/Publikasi pada portofolio HTML yang sudah approved/finalized/published,
+        // jangan turunkan status ke pending_approval agar tautan publik atau kunci final tidak rusak.
+        const preservePortfolioStatus =
+            isPortfolioPairedAction(
+                target_entity_type,
+                entity.asset_type,
+                action_type
+            ) && PRESERVED_PORTFOLIO_STATUSES.has(entity.status);
+
+        const targetUpdatePayload = preservePortfolioStatus
+            ? { content_hash: canonicalHash }
+            : { status: 'pending_approval', content_hash: canonicalHash };
+
         const targetTable =
-            target_entity_type === 'business_plan' ? 'business_plans' : 'business_assets';
+            target_entity_type === 'business_plan'
+                ? 'business_plans'
+                : 'business_assets';
 
         const { error: targetUpdateErr } = await db
             .from(targetTable)
-            .update({
-                status: 'pending_approval',
-                content_hash: canonicalHash,
-            })
+            .update(targetUpdatePayload)
             .eq('id', target_entity_id)
             .eq('user_id', userId);
 
@@ -376,6 +432,7 @@ export function createApprovalService({
                 is_hash_valid: isHashValid,
                 target_exists: Boolean(currentTarget),
                 current_target_status: currentTarget?.status ?? null,
+                is_current_version: currentTarget?.is_current_version ?? null,
             },
         };
     }
@@ -430,6 +487,21 @@ export function createApprovalService({
             approval.target_entity_type === 'business_plan'
                 ? 'business_plans'
                 : 'business_assets';
+        
+        // Cegah keputusan approve/revisi pada versi aset lama yang sudah digantikan
+        if (
+            approval.target_entity_type === 'business_asset' &&
+            decision !== 'rejected' &&
+            targetInfo.entity.is_current_version === false
+        ) {
+            throw new AppError(
+                'Versi aset bisnis ini sudah usang karena ada versi terbaru. Silakan ajukan ulang atau tinjau versi aktif terbaru.',
+                {
+                    statusCode: 409,
+                    code: 'ASSET_VERSION_OUTDATED',
+                }
+            );
+        }
 
         // Pastikan isi draf belum berubah sejak diajukan ketika user memilih 'approved'
         if (
@@ -468,10 +540,42 @@ export function createApprovalService({
             });
         }
 
+        // Cegah menyetujui pengajuan saudara bila versi aset ini sedang menunggu revisi
+        if (
+            approval.target_entity_type === 'business_asset' &&
+            decision === 'approved' &&
+            targetInfo.entity.status === 'revision_requested'
+        ) {
+            throw new AppError(
+                'Aset bisnis ini sedang menunggu revisi. Selesaikan revisi atau tolak pengajuan ini agar tidak mengeksekusi draf yang belum diperbaiki.',
+                {
+                    statusCode: 409,
+                    code: 'ASSET_REVISION_REQUESTED',
+                }
+            );
+        }
+
+        const isPortfolioPair = isPortfolioPairedAction(
+            approval.target_entity_type,
+            targetInfo.entity.asset_type,
+            approval.action_type
+        );
+
         // Cabang 1: Approved
         if (decision === 'approved') {
-            const nextTargetStatus =
-                approval.action_type === 'finalize_version' ? 'finalized' : 'approved';
+            let nextTargetStatus =
+                approval.action_type === 'finalize_version'
+                    ? 'finalized'
+                    : 'approved';
+
+            if (isPortfolioPair) {
+                const currentRank =
+                    ASSET_STATUS_RANK[targetInfo.entity.status] ?? -1;
+                const nextRank = ASSET_STATUS_RANK[nextTargetStatus] ?? -1;
+                if (currentRank > nextRank) {
+                    nextTargetStatus = targetInfo.entity.status;
+                }
+            }
 
             const { error: targetErr } = await db
                 .from(targetTable)
@@ -480,11 +584,14 @@ export function createApprovalService({
                 .eq('user_id', userId);
 
             if (targetErr) {
-                throw new AppError('Gagal memperbarui status target setelah disetujui', {
-                    statusCode: 500,
-                    code: 'TARGET_APPROVE_STATUS_ERROR',
-                    details: targetErr.message,
-                });
+                throw new AppError(
+                    'Gagal memperbarui status target setelah disetujui',
+                    {
+                        statusCode: 500,
+                        code: 'TARGET_APPROVE_STATUS_ERROR',
+                        details: targetErr.message,
+                    }
+                );
             }
 
             return {
@@ -495,40 +602,101 @@ export function createApprovalService({
 
         // Cabang 2: Rejected
         if (decision === 'rejected') {
-            const { error: targetErr } = await db
-                .from(targetTable)
-                .update({ status: 'rejected' })
-                .eq('id', approval.target_entity_id)
-                .eq('user_id', userId);
+            const isOutdatedAsset =
+                approval.target_entity_type === 'business_asset' &&
+                targetInfo.entity.is_current_version === false;
 
-            if (targetErr) {
-                throw new AppError('Gagal memperbarui status target setelah ditolak', {
-                    statusCode: 500,
-                    code: 'TARGET_REJECT_STATUS_ERROR',
-                    details: targetErr.message,
-                });
+            let preserveStatus = isOutdatedAsset;
+
+            if (!preserveStatus && isPortfolioPair) {
+                if (PRESERVED_PORTFOLIO_STATUSES.has(targetInfo.entity.status)) {
+                    preserveStatus = true;
+                } else {
+                    const { data: pendingRows } = await db
+                        .from('approval_requests')
+                        .select('id')
+                        .eq('user_id', userId)
+                        .eq('target_entity_type', 'business_asset')
+                        .eq('target_entity_id', approval.target_entity_id)
+                        .eq('decision', 'pending');
+
+                    const hasOtherPending = Array.isArray(pendingRows)
+                        ? pendingRows.some((row) => row.id !== approvalId)
+                        : false;
+
+                    if (hasOtherPending) {
+                        preserveStatus = true;
+                    }
+                }
+            }
+
+            if (!preserveStatus) {
+                const { error: targetErr } = await db
+                    .from(targetTable)
+                    .update({ status: 'rejected' })
+                    .eq('id', approval.target_entity_id)
+                    .eq('user_id', userId);
+
+                if (targetErr) {
+                    throw new AppError(
+                        'Gagal memperbarui status target setelah ditolak',
+                        {
+                            statusCode: 500,
+                            code: 'TARGET_REJECT_STATUS_ERROR',
+                            details: targetErr.message,
+                        }
+                    );
+                }
             }
 
             return {
                 approval_request: updatedApproval,
-                target_status: 'rejected',
+                target_status: preserveStatus
+                    ? targetInfo.entity.status
+                    : 'rejected',
+            };
+        }
+        
+        // Cabang 3: Revision Requested
+        // business_plan tetap memakai Clone-on-Revision (tidak diubah).
+        if (approval.target_entity_type === 'business_plan') {
+            const revisionResult = await planSvc.createPlanRevision(
+                userId,
+                approval.target_entity_id,
+                {
+                    markSourceStatus: 'revision_requested',
+                }
+            );
+
+            return {
+                approval_request: updatedApproval,
+                target_status: 'revision_requested',
+                revision: revisionResult,
             };
         }
 
-        // Cabang 3: Revision Requested (Opsi A: Clone-on-Revision)
-        const revisionResult =
-            approval.target_entity_type === 'business_plan'
-                ? await planSvc.createPlanRevision(userId, approval.target_entity_id, {
-                    markSourceStatus: 'revision_requested',
-                })
-                : await assetSvc.createAssetRevision(userId, approval.target_entity_id, {
-                    markSourceStatus: 'revision_requested',
-                });
+        // business_asset (F1 — Opsi B): tanpa clone ke v(N+1);
+        // tandai status 'revision_requested' dan biarkan is_current_version tetap true.
+        const { error: targetRevErr } = await db
+            .from(targetTable)
+            .update({ status: 'revision_requested' })
+            .eq('id', approval.target_entity_id)
+            .eq('user_id', userId);
+
+        if (targetRevErr) {
+            throw new AppError(
+                'Gagal memperbarui status aset menjadi revision_requested',
+                {
+                    statusCode: 500,
+                    code: 'TARGET_REVISION_STATUS_ERROR',
+                    details: targetRevErr.message,
+                }
+            );
+        }
 
         return {
             approval_request: updatedApproval,
             target_status: 'revision_requested',
-            revision: revisionResult,
         };
     }
 

@@ -1,4 +1,10 @@
 import { useCallback, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ASSET_TYPE_LABELS } from '../../constants/labels';
+import { 
+  buildAiWorkspaceRevisionPath, 
+  paths 
+} from '../../routes/paths';
 import ApprovalCard from '../../components/approval/ApprovalCard';
 import ExecutionCard from '../../components/approval/ExecutionCard';
 import ExecutionResultList from '../../components/approval/ExecutionResultList';
@@ -11,10 +17,15 @@ import { CARD } from '../../components/ui/Styles';
 import Toast from '../../components/ui/Toast';
 import { useAuth } from '../../context/useAuth';
 import { useApprovals } from '../../hooks/useApprovals';
-import { getApprovalTargetLabel } from '../../services/approvalService';
+import {
+  getApprovalTargetLabel,
+  isOutdatedAssetApproval,
+} from '../../services/approvalService';
 import type {
+  AiWorkspaceRevisionState,
   ApprovalDecisionAction,
   ApprovalItem,
+  AssetAiRevisionNotice,
   RevisionNotice,
   SendPitchOverrides,
 } from '../../types/approval';
@@ -78,9 +89,12 @@ export default function ApprovalCenterPage() {
 
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const navigate = useNavigate();
   const [revisionNotice, setRevisionNotice] = useState<RevisionNotice | null>(
     null,
   );
+  const [assetAiRevisionNotice, setAssetAiRevisionNotice] =
+  useState<AssetAiRevisionNotice | null>(null);
   const [downloadBanner, setDownloadBanner] =
     useState<DownloadBannerState | null>(null);
 
@@ -121,7 +135,24 @@ export default function ApprovalCenterPage() {
     const result = await ap.decide(item, decision, note);
     notify(result);
     if (result.revision) {
+      setAssetAiRevisionNotice(null);
       setRevisionNotice(result.revision);
+    } else if (
+      result.ok &&
+      decision === 'revision_requested' &&
+      item.request.target_entity_type === 'business_asset'
+    ) {
+      const snapshot = item.request.payload_snapshot;
+      if (snapshot.entity_type === 'business_asset') {
+        setRevisionNotice(null);
+        setAssetAiRevisionNotice({
+          approvalRequestId: item.request.id,
+          assetId: item.request.target_entity_id,
+          assetTitle: snapshot.title,
+          assetType: snapshot.asset_type,
+          revisionNotes: note.trim(),
+        });
+      }
     }
     setConfirm(null);
   };
@@ -212,12 +243,12 @@ export default function ApprovalCenterPage() {
           ? 'Publikasikan portofolio sekarang?'
           : 'Kirim email penawaran sekarang?',
         description: isPublish
-          ? `${target} akan dipublikasikan ke URL viewer publik yang dapat diakses siapa pun dengan tautan tersebut.`
+          ? `${target} akan dipublikasikan ke tautan publik yang dapat diakses siapa pun dengan tautan tersebut.`
           : isDemoMode
             ? `Email untuk ${recipient ?? 'penerima'} akan dijalankan dalam Mode Demo (dialihkan ke alamat uji server).`
             : `Email penawaran ke ${recipient ?? 'penerima'} akan dikirim dan tidak dapat ditarik kembali.`,
         warning: isPublish
-          ? 'Pengingat privasi (PII): pastikan tidak ada NIK, kata sandi, alamat rumah lengkap, atau data pribadi sensitif di dalam halaman.'
+          ? 'Pengingat privasi (data pribadi sensitif): pastikan tidak ada NIK, kata sandi, alamat rumah lengkap, atau data pribadi sensitif di dalam halaman.'
           : 'Pastikan penerima, subjek, dan isi pesan sudah benar sebelum melanjutkan.',
         confirmLabel: isPublish ? 'Ya, publikasikan' : 'Ya, kirim email',
       };
@@ -230,7 +261,7 @@ export default function ApprovalCenterPage() {
           : 'Setujui pengiriman email?',
         description: `Keputusan ini menyetujui ${target}. Aksi eksternal baru akan dijalankan setelah kamu menekan tombol eksekusi di bagian "Siap Dieksekusi".`,
         warning: isPublish
-          ? 'Pengingat privasi (PII): periksa kembali agar tidak ada data pribadi sensitif yang ikut terpublikasi.'
+          ? 'Pengingat privasi (data pribadi sensitif): periksa kembali agar tidak ada data pribadi sensitif yang ikut terpublikasi.'
           : isEmail && isDemoMode
             ? 'Mode Demo aktif: saat dieksekusi nanti, email akan dialihkan ke alamat uji server.'
             : 'Pastikan seluruh isi sudah akurat sebelum menyetujui.',
@@ -238,10 +269,12 @@ export default function ApprovalCenterPage() {
       };
     }
 
+    const outdatedReject = isOutdatedAssetApproval(item.request);
     return {
       title: `Tolak ${target}?`,
-      description:
-        'Permintaan ini tidak akan dijalankan. Kamu bisa mengajukannya ulang nanti dari halaman terkait.',
+      description: outdatedReject
+        ? 'Versi aset ini sudah digantikan versi terbaru. Menolak pengajuan ini hanya merapikan antrean dan tidak mengubah status historis versi lama (misalnya status Dipublikasikan).'
+        : 'Permintaan ini tidak akan dijalankan. Kamu bisa mengajukannya ulang nanti dari halaman terkait.',
       warning: undefined,
       confirmLabel: 'Ya, tolak',
     };
@@ -334,6 +367,54 @@ export default function ApprovalCenterPage() {
             </div>
           )}
 
+          {assetAiRevisionNotice && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-slate-900 bg-[#FFF7CC] p-4 shadow-[3px_3px_0px_#0f172a]"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-sm font-extrabold text-slate-950">
+                  Aset ditandai Perlu Revisi — siap diperbaiki di Ruang Kerja AI
+                </p>
+                <p className="text-xs text-slate-700">
+                  {ASSET_TYPE_LABELS[assetAiRevisionNotice.assetType]} ·{' '}
+                  {assetAiRevisionNotice.assetTitle}
+                </p>
+                {assetAiRevisionNotice.revisionNotes && (
+                  <p className="break-words text-xs text-slate-800">
+                    Catatan: “{assetAiRevisionNotice.revisionNotes}”
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    const state: AiWorkspaceRevisionState = {
+                      mode: 'asset-revision',
+                      assetId: assetAiRevisionNotice.assetId,
+                      revisionNotes: assetAiRevisionNotice.revisionNotes,
+                      source: 'approval_center',
+                      approvalRequestId: assetAiRevisionNotice.approvalRequestId,
+                      assetTitle: assetAiRevisionNotice.assetTitle,
+                      assetType: assetAiRevisionNotice.assetType,
+                    };
+                    setAssetAiRevisionNotice(null);
+                    navigate(
+                      buildAiWorkspaceRevisionPath(assetAiRevisionNotice.assetId),
+                      { state },
+                    );
+                  }}
+                >
+                  Revisi dengan AI →
+                </Button>
+                <Button onClick={() => setAssetAiRevisionNotice(null)}>
+                  Tutup
+                </Button>
+              </div>
+            </div>
+          )}
+
           {downloadBanner && (
             <div
               role="status"
@@ -377,7 +458,7 @@ export default function ApprovalCenterPage() {
                   title="Tidak ada yang menunggu keputusan"
                   description="Rencana bisnis atau aset yang kamu ajukan akan muncul di sini sebelum dieksekusi."
                   action={
-                    <Button variant="primary" to="/asset-preview">
+                    <Button variant="primary" to={paths.assetPreview}>
                       Buka Pratinjau Aset →
                     </Button>
                   }

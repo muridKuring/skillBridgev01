@@ -435,4 +435,94 @@ describe('Polymorphic Approval Guard, Idempotency & Tier 3 Safeguards (Tahap 4.4
             (err) => err.statusCode === 409 && err.code === 'ACTION_IN_PROGRESS'
         );
     });
+
+    it('menolak eksekusi business_asset dengan 409 ASSET_VERSION_OUTDATED jika is_current_version=false', async () => {
+        const outdatedAsset = {
+            ...validAsset,
+            is_current_version: false,
+            status: 'approved',
+        };
+        const approvedReq = {
+            id: approvalId,
+            user_id: userId,
+            target_entity_type: 'business_asset',
+            target_entity_id: assetId,
+            action_type: 'publish_portfolio',
+            payload_hash: outdatedAsset.content_hash,
+            decision: 'approved',
+        };
+
+        const mockDb = {
+            from() {
+                const builder = {
+                    select() { return builder; },
+                    eq() { return builder; },
+                    maybeSingle() {
+                        return Promise.resolve({ data: approvedReq, error: null });
+                    },
+                };
+                return builder;
+            },
+        };
+
+        const guard = createApprovalGuard({
+            db: mockDb,
+            assetSvc: { getAssetById: async () => outdatedAsset },
+        });
+
+        await assert.rejects(
+            () =>
+                guard.verifyApprovalForExecution({
+                    userId,
+                    approvalRequestId: approvalId,
+                    expectedActionType: 'publish_portfolio',
+                }),
+            (err) => err.statusCode === 409 && err.code === 'ASSET_VERSION_OUTDATED'
+        );
+    });
+
+    it('menolak eksekusi business_asset dengan 409 ASSET_REVISION_REQUESTED jika status=revision_requested', async () => {
+        const revisionAsset = {
+            ...validAsset,
+            is_current_version: true,
+            status: 'revision_requested',
+        };
+        const approvedReq = {
+            id: approvalId,
+            user_id: userId,
+            target_entity_type: 'business_asset',
+            target_entity_id: assetId,
+            action_type: 'export_asset_file',
+            payload_hash: revisionAsset.content_hash,
+            decision: 'approved',
+        };
+
+        const mockDb = {
+            from() {
+                const builder = {
+                    select() { return builder; },
+                    eq() { return builder; },
+                    maybeSingle() {
+                        return Promise.resolve({ data: approvedReq, error: null });
+                    },
+                };
+                return builder;
+            },
+        };
+
+        const guard = createApprovalGuard({
+            db: mockDb,
+            assetSvc: { getAssetById: async () => revisionAsset },
+        });
+
+        await assert.rejects(
+            () =>
+                guard.verifyApprovalForExecution({
+                    userId,
+                    approvalRequestId: approvalId,
+                    expectedActionType: 'export_asset_file',
+                }),
+            (err) => err.statusCode === 409 && err.code === 'ASSET_REVISION_REQUESTED'
+        );
+    });
 });

@@ -29,7 +29,9 @@ export default function AgentHeader({ working, onReset }: AgentHeaderProps) {
     >
       <RobotAvatar />
       <div className="min-w-0 flex-1">
-        <h2 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">SkillBridge Agent</h2>
+        <h2 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+          Agen SkillBridge
+        </h2>
       </div>
       <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-3">
         <span
@@ -47,7 +49,13 @@ export default function AgentHeader({ working, onReset }: AgentHeaderProps) {
           </span>
           {working ? 'Bekerja…' : 'Siaga'}
         </span>
-        <Button className="whitespace-nowrap bg-blue-500 hover:bg-blue-600 hover:text-white" size="sm" onClick={onReset} aria-label="Mulai ulang sesi agen">
+        <Button
+          className="whitespace-nowrap bg-blue-500 hover:bg-blue-600 hover:text-white"
+          size="sm"
+          disabled={working}
+          onClick={onReset}
+          aria-label="Mulai ulang sesi agen"
+        >
           Mulai ulang
         </Button>
       </div>

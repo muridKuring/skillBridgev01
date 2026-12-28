@@ -1,16 +1,21 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   INTEREST_LEVEL_LABELS,
   PROFICIENCY_LEVEL_LABELS,
 } from '../../constants/labels';
 import {
   MAX_PROJECTS_PER_SKILL,
+  MAX_PUBLIC_CONTACTS,
   MAX_SKILLS,
   SKILL_CATEGORIES,
+  createEmptyPublicContact,
   createEmptySampleProject,
   createEmptySkillItem,
+  isValidHttpsUrl,
 } from '../../services/skillService';
 import type {
+  DraftPublicContact,
+  DraftSampleProject,
   DraftSkillItem,
   InterestLevel,
   ProficiencyLevel,
@@ -31,6 +36,14 @@ import ProgressBar from '../ui/ProgressBar';
 import { paths } from '../../routes/paths';
 
 const INCOME_PRESETS = [500_000, 1_000_000, 1_500_000, 3_000_000, 5_000_000];
+const CONTACT_LABEL_PRESETS = [
+  'WhatsApp',
+  'Email',
+  'LinkedIn',
+  'GitHub',
+  'Instagram',
+  'Behance',
+] as const;
 const PROFICIENCY_OPTIONS: ProficiencyLevel[] = [
   'beginner',
   'intermediate',
@@ -68,8 +81,13 @@ export default function SkillProfileForm({
   onChange,
   onSave,
 }: SkillProfileFormProps) {
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+
   const isBusy = saving;
   const complete = completeness.percent === 100;
+  const cleanPhotoUrl = draft.photo_url.trim();
+  const showPhotoPreview =
+    isValidHttpsUrl(cleanPhotoUrl) && failedPhotoUrl !== cleanPhotoUrl;
   const workspaceCtaLabel = hasAnalysis
     ? 'Lihat / Jalankan Ulang di Ruang Kerja AI →'
     : profileReady
@@ -79,6 +97,28 @@ export default function SkillProfileForm({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSave();
+  };
+
+  const addContact = () => {
+    if (draft.public_contacts.length >= MAX_PUBLIC_CONTACTS || isBusy) return;
+    onChange({
+      public_contacts: [...draft.public_contacts, createEmptyPublicContact()],
+    });
+  };
+
+  const updateContact = (index: number, patch: Partial<DraftPublicContact>) => {
+    onChange({
+      public_contacts: draft.public_contacts.map((c, i) =>
+        i === index ? { ...c, ...patch } : c,
+      ),
+    });
+  };
+
+  const removeContact = (index: number) => {
+    if (isBusy) return;
+    onChange({
+      public_contacts: draft.public_contacts.filter((_, i) => i !== index),
+    });
   };
 
   const addSkill = () => {
@@ -109,7 +149,7 @@ export default function SkillProfileForm({
   const updateProject = (
     skill: DraftSkillItem,
     index: number,
-    patch: Partial<{ title: string; description: string; url: string }>,
+    patch: Partial<DraftSampleProject>,
   ) => {
     updateSkill(skill.localKey, {
       sample_projects: skill.sample_projects.map((p, i) =>
@@ -151,7 +191,7 @@ export default function SkillProfileForm({
           </p>
         </div>
 
-        {/* Tujuan utama (wajib min 10 karakter sesuai profileValidator) */}
+        {/* Tujuan utama */}
         <div>
           <div className="mb-1.5 flex items-center justify-between">
             <label
@@ -277,6 +317,219 @@ export default function SkillProfileForm({
             </p>
           )}
         </div>
+
+        {/* Identitas Publik Portofolio (Opsional) */}
+        <section className="space-y-4 border-t-2 border-slate-900 pt-5">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-950">
+              Identitas Publik Portofolio (Opsional)
+            </h3>
+            <p className="text-xs text-slate-600">
+              Data ini dipakai langsung oleh AI saat menyusun portofolio agar
+              tidak mengarang foto, email, atau tautan kontak. Kosongkan jika
+              belum ingin ditampilkan.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="sp-public-email"
+                className="mb-1 block text-xs font-bold text-slate-900"
+              >
+                Email Publik (Form Kontak)
+              </label>
+              <input
+                id="sp-public-email"
+                type="email"
+                maxLength={254}
+                disabled={isBusy}
+                value={draft.public_email}
+                onChange={(e) => onChange({ public_email: e.target.value })}
+                placeholder="nama@domain.com"
+                aria-invalid={Boolean(errors.public_email) || undefined}
+                className={cn(
+                  FIELD_INPUT_CLASS,
+                  errors.public_email && 'border-red-600',
+                )}
+              />
+              {errors.public_email && (
+                <p className="mt-1 text-xs font-bold text-red-700">
+                  {errors.public_email}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-photo-url"
+                className="mb-1 block text-xs font-bold text-slate-900"
+              >
+                URL Foto Profil (HTTPS)
+              </label>
+              <div className="flex items-start gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <input
+                    id="sp-photo-url"
+                    type="url"
+                    maxLength={1000}
+                    disabled={isBusy}
+                    value={draft.photo_url}
+                    onChange={(e) => {
+                      setFailedPhotoUrl(null);
+                      onChange({ photo_url: e.target.value });
+                    }}
+                    placeholder="https://..."
+                    aria-invalid={Boolean(errors.photo_url) || undefined}
+                    className={cn(
+                      FIELD_INPUT_CLASS,
+                      errors.photo_url && 'border-red-600',
+                    )}
+                  />
+                  {errors.photo_url ? (
+                    <p className="mt-1 text-xs font-bold text-red-700">
+                      {errors.photo_url}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Wajib diawali <span className="font-mono">https://</span>.
+                    </p>
+                  )}
+                </div>
+                {showPhotoPreview && (
+                  <img
+                    src={cleanPhotoUrl}
+                    alt="Pratinjau foto profil"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedPhotoUrl(cleanPhotoUrl)}
+                    className="h-10 w-10 shrink-0 rounded-full border-2 border-slate-900 object-cover"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-900">
+                Kontak Publik ({draft.public_contacts.length}/{MAX_PUBLIC_CONTACTS})
+              </span>
+              <button
+                type="button"
+                disabled={
+                  isBusy || draft.public_contacts.length >= MAX_PUBLIC_CONTACTS
+                }
+                onClick={addContact}
+                className="cursor-pointer rounded-full border-2 border-dashed border-slate-600 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-900 hover:border-slate-900 hover:bg-[#FFF7CC] disabled:opacity-60"
+              >
+                + Tambah Kontak
+              </button>
+            </div>
+
+            {errors.public_contacts && (
+              <p className="text-xs font-bold text-red-700">
+                {errors.public_contacts}
+              </p>
+            )}
+
+            {draft.public_contacts.length === 0 ? (
+              <p className="text-xs text-slate-600">
+                Contoh: WhatsApp (<span className="font-mono">https://wa.me/62...</span>),
+                GitHub, LinkedIn, atau Email (<span className="font-mono">mailto:...</span>).
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {draft.public_contacts.map((contact, cIdx) => {
+                  const cErr = errors.publicContactItems?.[cIdx];
+                  const datalistId = `contact-labels-${cIdx}`;
+                  return (
+                    <div
+                      key={`contact-${cIdx}`}
+                      className="rounded-lg border-2 border-slate-900 bg-[#FAF6EE] p-3"
+                    >
+                      <div className="grid gap-2.5 sm:grid-cols-[180px_1fr_auto] sm:items-start">
+                        <div>
+                          <label
+                            htmlFor={`sp-contact-label-${cIdx}`}
+                            className="sr-only"
+                          >
+                            Label kontak #{cIdx + 1}
+                          </label>
+                          <input
+                            id={`sp-contact-label-${cIdx}`}
+                            list={datalistId}
+                            type="text"
+                            maxLength={50}
+                            disabled={isBusy}
+                            value={contact.label}
+                            onChange={(e) =>
+                              updateContact(cIdx, { label: e.target.value })
+                            }
+                            placeholder="Label (mis. WhatsApp)"
+                            aria-invalid={Boolean(cErr?.label) || undefined}
+                            className={cn(
+                              FIELD_INPUT_CLASS,
+                              cErr?.label && 'border-red-600',
+                            )}
+                          />
+                          <datalist id={datalistId}>
+                            {CONTACT_LABEL_PRESETS.map((preset) => (
+                              <option key={preset} value={preset} />
+                            ))}
+                          </datalist>
+                          {cErr?.label && (
+                            <p className="mt-0.5 text-[11px] font-bold text-red-700">
+                              {cErr.label}
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor={`sp-contact-url-${cIdx}`}
+                            className="sr-only"
+                          >
+                            URL kontak #{cIdx + 1}
+                          </label>
+                          <input
+                            id={`sp-contact-url-${cIdx}`}
+                            type="text"
+                            maxLength={500}
+                            disabled={isBusy}
+                            value={contact.url}
+                            onChange={(e) =>
+                              updateContact(cIdx, { url: e.target.value })
+                            }
+                            placeholder="https://... atau mailto:..."
+                            aria-invalid={Boolean(cErr?.url) || undefined}
+                            className={cn(
+                              FIELD_INPUT_CLASS,
+                              cErr?.url && 'border-red-600',
+                            )}
+                          />
+                          {cErr?.url && (
+                            <p className="mt-0.5 text-[11px] font-bold text-red-700">
+                              {cErr.url}
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => removeContact(cIdx)}
+                          className="cursor-pointer rounded-md border-2 border-slate-900 bg-white px-2.5 py-2 text-[11px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* Daftar Keahlian Terstruktur */}
         <section className="space-y-3 border-t-2 border-slate-900 pt-5">
@@ -506,6 +759,7 @@ export default function SkillProfileForm({
                         <div className="space-y-2.5">
                           {skill.sample_projects.map((proj, pIdx) => {
                             const pErr = sErr?.sample_projects?.[pIdx];
+                            const linkError = pErr?.link ?? pErr?.url;
                             return (
                               <div
                                 key={`${skill.localKey}-proj-${pIdx}`}
@@ -548,6 +802,56 @@ export default function SkillProfileForm({
                                       </p>
                                     )}
                                   </div>
+
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    <div>
+                                      <input
+                                        type="text"
+                                        maxLength={100}
+                                        disabled={isBusy}
+                                        value={proj.role}
+                                        onChange={(e) =>
+                                          updateProject(skill, pIdx, {
+                                            role: e.target.value,
+                                          })
+                                        }
+                                        placeholder="Peran (opsional, mis. Frontend Dev)"
+                                        className={cn(
+                                          FIELD_INPUT_CLASS,
+                                          pErr?.role && 'border-red-600',
+                                        )}
+                                      />
+                                      {pErr?.role && (
+                                        <p className="mt-0.5 text-[11px] font-bold text-red-700">
+                                          {pErr.role}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <div>
+                                      <input
+                                        type="text"
+                                        maxLength={20}
+                                        disabled={isBusy}
+                                        value={proj.year}
+                                        onChange={(e) =>
+                                          updateProject(skill, pIdx, {
+                                            year: e.target.value,
+                                          })
+                                        }
+                                        placeholder="Tahun (opsional, mis. 2026)"
+                                        className={cn(
+                                          FIELD_INPUT_CLASS,
+                                          pErr?.year && 'border-red-600',
+                                        )}
+                                      />
+                                      {pErr?.year && (
+                                        <p className="mt-0.5 text-[11px] font-bold text-red-700">
+                                          {pErr.year}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+
                                   <div>
                                     <textarea
                                       rows={2}
@@ -571,27 +875,55 @@ export default function SkillProfileForm({
                                       </p>
                                     )}
                                   </div>
-                                  <div>
-                                    <input
-                                      type="url"
-                                      disabled={isBusy}
-                                      value={proj.url}
-                                      onChange={(e) =>
-                                        updateProject(skill, pIdx, {
-                                          url: e.target.value,
-                                        })
-                                      }
-                                      placeholder="Tautan proyek (opsional, https://...)"
-                                      className={cn(
-                                        FIELD_INPUT_CLASS,
-                                        pErr?.url && 'border-red-600',
+
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    <div>
+                                      <input
+                                        type="url"
+                                        maxLength={1000}
+                                        disabled={isBusy}
+                                        value={proj.image}
+                                        onChange={(e) =>
+                                          updateProject(skill, pIdx, {
+                                            image: e.target.value,
+                                          })
+                                        }
+                                        placeholder="URL gambar (opsional, https://...)"
+                                        className={cn(
+                                          FIELD_INPUT_CLASS,
+                                          pErr?.image && 'border-red-600',
+                                        )}
+                                      />
+                                      {pErr?.image && (
+                                        <p className="mt-0.5 text-[11px] font-bold text-red-700">
+                                          {pErr.image}
+                                        </p>
                                       )}
-                                    />
-                                    {pErr?.url && (
-                                      <p className="mt-0.5 text-[11px] font-bold text-red-700">
-                                        {pErr.url}
-                                      </p>
-                                    )}
+                                    </div>
+                                    <div>
+                                      <input
+                                        type="url"
+                                        maxLength={500}
+                                        disabled={isBusy}
+                                        value={proj.link}
+                                        onChange={(e) =>
+                                          updateProject(skill, pIdx, {
+                                            link: e.target.value,
+                                            url: e.target.value,
+                                          })
+                                        }
+                                        placeholder="Tautan proyek (opsional, https://...)"
+                                        className={cn(
+                                          FIELD_INPUT_CLASS,
+                                          linkError && 'border-red-600',
+                                        )}
+                                      />
+                                      {linkError && (
+                                        <p className="mt-0.5 text-[11px] font-bold text-red-700">
+                                          {linkError}
+                                        </p>
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
                               </div>

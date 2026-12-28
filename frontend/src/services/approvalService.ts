@@ -104,6 +104,34 @@ export function getApprovalHeading(request: ApprovalRequestDTO): string {
   return `${actionLabel} · ${getApprovalTargetLabel(request)}`;
 }
 
+export function isOutdatedAssetApproval(request: ApprovalRequestDTO): boolean {
+  return (
+    request.target_entity_type === 'business_asset' &&
+    request.integrity?.is_current_version === false
+  );
+}
+
+export function isAssetRevisionPendingApproval(
+  request: ApprovalRequestDTO,
+): boolean {
+  return (
+    request.target_entity_type === 'business_asset' &&
+    request.integrity?.current_target_status === 'revision_requested'
+  );
+}
+
+/** Tombol Revisi dengan AI di Riwayat hanya tampil bila aset masih aktif dan menunggu revisi. */
+export function canReviseAssetWithAiFromHistory(item: ApprovalItem): boolean {
+  const { request } = item;
+  return (
+    request.decision === 'revision_requested' &&
+    request.target_entity_type === 'business_asset' &&
+    request.integrity?.target_exists === true &&
+    request.integrity?.is_current_version === true &&
+    request.integrity?.current_target_status === 'revision_requested'
+  );
+}
+
 function buildNotifications(
   pendingDecisionItems: ApprovalItem[],
   readyToExecuteItems: ApprovalItem[],
@@ -112,22 +140,27 @@ function buildNotifications(
   const items: ApprovalNotificationItem[] = [];
 
   for (const item of pendingDecisionItems.slice(0, 3)) {
+    const outdated = isOutdatedAssetApproval(item.request);
     items.push({
       id: `pending-${item.request.id}`,
       title: formatLabel(APPROVAL_ACTION_LABELS, item.request.action_type),
-      subtitle: item.isStale
-        ? `Perlu ajukan ulang · ${getApprovalTargetLabel(item.request)}`
-        : `Menunggu keputusan · ${getApprovalTargetLabel(item.request)}`,
+      subtitle: outdated
+        ? `Versi aset usang · ${getApprovalTargetLabel(item.request)}`
+        : item.isStale
+          ? `Perlu ajukan ulang · ${getApprovalTargetLabel(item.request)}`
+          : `Menunggu keputusan · ${getApprovalTargetLabel(item.request)}`,
       time: item.request.created_at,
       to: '/approval-center',
-      tone: item.isStale ? 'yellow' : 'red',
+      tone: outdated || item.isStale ? 'yellow' : 'red',
     });
   }
 
   for (const item of readyToExecuteItems.slice(0, 2)) {
+    const outdated = isOutdatedAssetApproval(item.request);
     const status = item.execution?.execution_status;
-    const statusText =
-      status === 'failed'
+    const statusText = outdated
+      ? 'Versi aset usang'
+      : status === 'failed'
         ? 'Eksekusi gagal · coba lagi'
         : status === 'pending'
           ? 'Sedang diproses'
@@ -139,7 +172,7 @@ function buildNotifications(
       subtitle: `${statusText} · ${getApprovalTargetLabel(item.request)}`,
       time: item.request.decided_at ?? item.request.created_at,
       to: '/approval-center',
-      tone: status === 'failed' ? 'red' : 'blue',
+      tone: status === 'failed' ? 'red' : outdated ? 'yellow' : 'blue',
     });
   }
 

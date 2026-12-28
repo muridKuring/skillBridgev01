@@ -2,27 +2,17 @@ import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import {
     buildBusinessAssetHashPayload,
+    bumpTrailingVersionInTitle,
     computeCanonicalHash,
 } from './agentToolAdapter.js';
+import { parsePortfolioContentJson } from '../validators/portfolioSchema.js';
+import { renderPortfolioHtml } from './portfolioRenderer.js';
 import { buildExportFilename, createStorageService } from './storageService.js';
+
+export { bumpTrailingVersionInTitle };
 
 const LOCKED_STATUSES = new Set(['finalized', 'published']);
 const EXPORTABLE_ASSET_TYPES = new Set(['proposal_pdf', 'portfolio_html']);
-const TRAILING_VERSION_TAG_RE = /\s*\(v\d+\)\s*$/i;
-
-/**
- * Memperbarui tag versi (vN) hanya jika berada di akhir judul.
- * Tidak mengubah angka versi di tengah kalimat maupun judul tanpa tag (vN).
- */
-export function bumpTrailingVersionInTitle(title, nextVersionNumber) {
-    if (typeof title !== 'string') return title;
-    const trimmed = title.trim();
-    if (!TRAILING_VERSION_TAG_RE.test(trimmed)) {
-        return title;
-    }
-    const base = trimmed.replace(TRAILING_VERSION_TAG_RE, '').trimEnd();
-    return base ? `${base} (v${nextVersionNumber})` : `(v${nextVersionNumber})`;
-}
 
 function normalizeSafePrivatePath(candidate, userId) {
     if (typeof candidate !== 'string') return null;
@@ -56,13 +46,11 @@ function detectExportFormat(storagePath, assetType) {
     return assetType === 'proposal_pdf' ? 'pdf' : 'html';
 }
 
-export function createAssetService({ 
+export function createAssetService({
     db = supabaseAdmin,
     storageSvc = createStorageService({ db }),
+    portfolioRenderer = renderPortfolioHtml,
 } = {}) {
-    /**
-    * Daftar aset bisnis milik user (bisa difilter berdasarkan businessPlanId).
-    */
     async function listUserAssets(userId, { businessPlanId, currentOnly = true } = {}) {
         let query = db
             .from('business_assets')
@@ -91,9 +79,6 @@ export function createAssetService({
         return data ?? [];
     }
 
-    /**
-    * Mengambil 1 aset bisnis milik user.
-    */
     async function getAssetById(userId, assetId) {
         const { data: asset, error } = await db
             .from('business_assets')
@@ -120,10 +105,6 @@ export function createAssetService({
         return asset;
     }
 
-    /**
-    * Memperbarui judul atau isi draf aset bisnis, menghitung ulang SHA-256 content_hash,
-    * dan mereset status ke 'draft'.
-    */
     async function updateAsset(userId, assetId, payload) {
         const existing = await getAssetById(userId, assetId);
 
@@ -137,25 +118,75 @@ export function createAssetService({
             );
         }
 
+        const hasContentJson = payload.content_json !== undefined;
+        const nextTitle = payload.title ?? existing.title;
+        let nextContentBody = payload.content_body ?? existing.content_body;
+        let normalizedContentJson;
+
+        if (hasContentJson) {
+            if (existing.asset_type !== 'portfolio_html') {
+                throw new AppError(
+                    'Data terstruktur (content_json) hanya didukung untuk aset portofolio HTML',
+                    {
+                        statusCode: 400,
+                        code: 'CONTENT_JSON_NOT_SUPPORTED',
+                    }
+                );
+            }
+
+            if (typeof portfolioRenderer !== 'function') {
+                throw new AppError(
+                    'Renderer portofolio terstruktur belum tersedia',
+                    {
+                        statusCode: 501,
+                        code: 'PORTFOLIO_RENDERER_NOT_READY',
+                    }
+                );
+            }
+
+            normalizedContentJson = parsePortfolioContentJson(payload.content_json);
+            const renderedHtml = portfolioRenderer(normalizedContentJson, {
+                title: nextTitle,
+            });
+
+            if (typeof renderedHtml !== 'string' || renderedHtml.trim().length === 0) {
+                throw new AppError(
+                    'Gagal merender HTML portofolio dari data terstruktur',
+                    {
+                        statusCode: 500,
+                        code: 'PORTFOLIO_RENDER_ERROR',
+                    }
+                );
+            }
+
+            nextContentBody = renderedHtml;
+        }
+
         const mergedFields = {
             business_plan_id: existing.business_plan_id,
             asset_type: existing.asset_type,
-            title: payload.title ?? existing.title,
-            content_body: payload.content_body ?? existing.content_body,
+            title: nextTitle,
+            content_body: nextContentBody,
         };
 
         const nextHash = computeCanonicalHash(
             buildBusinessAssetHashPayload(mergedFields)
         );
 
+        const updatePayload = {
+            title: mergedFields.title,
+            content_body: mergedFields.content_body,
+            status: 'draft',
+            content_hash: nextHash,
+        };
+
+        if (hasContentJson) {
+            updatePayload.content_json = normalizedContentJson;
+        }
+
         const { data: updatedAsset, error: updateErr } = await db
             .from('business_assets')
-            .update({
-                title: mergedFields.title,
-                content_body: mergedFields.content_body,
-                status: 'draft',
-                content_hash: nextHash,
-            })
+            .update(updatePayload)
             .eq('id', assetId)
             .eq('user_id', userId)
             .select('*')
@@ -172,9 +203,6 @@ export function createAssetService({
         return updatedAsset;
     }
 
-    /**
-    * Mengambil seluruh riwayat versi aset (vN .. v1) dengan business_plan_id dan asset_type yang sama.
-    */
     async function listAssetVersions(userId, assetId) {
         const anchorAsset = await getAssetById(userId, assetId);
 
@@ -197,11 +225,6 @@ export function createAssetService({
         return versions ?? [];
     }
 
-    /**
-    * Clone-on-Revision untuk aset bisnis:
-    * Menyalin judul dan konten ke versi baru (version_number + 1) berstatus 'draft',
-    * mereset file_url ke null, dan menonaktifkan is_current_version pada versi lama.
-    */
     async function createAssetRevision(userId, assetId, { markSourceStatus } = {}) {
         const sourceAsset = await getAssetById(userId, assetId);
 
@@ -227,7 +250,6 @@ export function createAssetService({
                 : sourceAsset.version_number;
         const nextVersionNumber = highestVersion + 1;
 
-        // 1. Nonaktifkan is_current_version pada seluruh versi lama di lineage ini
         const { error: deactivateErr } = await db
             .from('business_assets')
             .update({ is_current_version: false })
@@ -243,9 +265,8 @@ export function createAssetService({
             });
         }
 
-        // 2. Jika dipicu oleh keputusan revision_requested di Approval Center, tandai status versi asal
         if (markSourceStatus) {
-            await db
+            const markResult = await db
                 .from('business_assets')
                 .update({
                     status: markSourceStatus,
@@ -253,9 +274,16 @@ export function createAssetService({
                 })
                 .eq('id', sourceAsset.id)
                 .eq('user_id', userId);
+
+            if (markResult?.error) {
+                throw new AppError('Gagal memperbarui status versi aset asal', {
+                    statusCode: 500,
+                    code: 'ASSET_SOURCE_STATUS_UPDATE_ERROR',
+                    details: markResult.error.message,
+                });
+            }
         }
 
-        // 3. Perbarui tag versi (vN) di akhir judul (bila ada) & hitung ulang SHA-256 content_hash
         const nextTitle = bumpTrailingVersionInTitle(
             sourceAsset.title,
             nextVersionNumber
@@ -270,21 +298,29 @@ export function createAssetService({
             })
         );
 
-        // 4. Sisipkan baris business_assets baru berstatus 'draft'
+        const insertPayload = {
+            business_plan_id: sourceAsset.business_plan_id,
+            user_id: userId,
+            asset_type: sourceAsset.asset_type,
+            title: nextTitle,
+            version_number: nextVersionNumber,
+            is_current_version: true,
+            status: 'draft',
+            content_body: sourceAsset.content_body,
+            file_url: null,
+            content_hash: nextHash,
+        };
+
+        if (sourceAsset.content_json !== undefined) {
+            insertPayload.content_json =
+                sourceAsset.content_json === null
+                    ? null
+                    : structuredClone(sourceAsset.content_json);
+        }
+
         const { data: createdAsset, error: createErr } = await db
             .from('business_assets')
-            .insert({
-                business_plan_id: sourceAsset.business_plan_id,
-                user_id: userId,
-                asset_type: sourceAsset.asset_type,
-                title: nextTitle,
-                version_number: nextVersionNumber,
-                is_current_version: true,
-                status: 'draft',
-                content_body: sourceAsset.content_body,
-                file_url: null,
-                content_hash: nextHash,
-            })
+            .insert(insertPayload)
             .select('*')
             .single();
 
@@ -293,7 +329,7 @@ export function createAssetService({
                 statusCode: 500,
                 code: 'ASSET_REVISION_CREATE_ERROR',
                 details: createErr.message,
-        });
+            });
         }
 
         return {
@@ -302,9 +338,6 @@ export function createAssetService({
         };
     }
 
-    /**
-    * Mengambil aset portofolio HTML berstatus 'published' untuk viewer publik.
-    */
     async function getPublishedPortfolioById(assetId) {
         const { data: asset, error } = await db
             .from('business_assets')
@@ -335,10 +368,6 @@ export function createAssetService({
         return asset;
     }
 
-    /**
-    * Membuat Signed URL segar dari bucket privat 'exported-assets'
-    * untuk mengunduh ulang berkas aset milik user yang sudah pernah diekspor.
-    */
     async function getAssetDownloadUrl(userId, assetId) {
         const asset = await getAssetById(userId, assetId);
 
@@ -355,8 +384,6 @@ export function createAssetService({
         let storagePath = normalizeSafePrivatePath(asset.file_url, userId);
 
         if (!storagePath) {
-            // Fallback bila file_url aset (mis. portfolio_html) tertimpa URL viewer publik
-            // setelah sempat diekspor ke bucket privat 'exported-assets'.
             const { data: latestExportAction, error: actionErr } = await db
                 .from('external_actions')
                 .select('id, exported_file_url, executed_at')

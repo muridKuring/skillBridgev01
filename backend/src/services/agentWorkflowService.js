@@ -2,13 +2,22 @@ import {
     runSkillAndOpportunityWorkflow,
     runBusinessPlanningWorkflow,
     runAssetGenerationWorkflow,
+    runAssetRevisionWorkflow,
 } from '@skillbridge/ai-agent';
 import { supabaseAdmin } from '../config/supabase.js';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 import { createProfileService } from './profileService.js';
+import { createAssetService } from './assetService.js';
 import { createSupabaseActivityLogger } from './activityLogService.js';
 import { createSupabaseToolContext } from './agentToolAdapter.js';
+
+const ALLOWED_REVISION_STATUSES = new Set([
+    'revision_requested',
+    'approved',
+    'finalized',
+    'published',
+]);
 
 function validateProfileForWorkflow(profile) {
     const issues = [];
@@ -76,6 +85,8 @@ export function createAgentWorkflowService({
     skillOpportunityRunner = runSkillAndOpportunityWorkflow,
     businessPlanningRunner = runBusinessPlanningWorkflow,
     assetGenerationRunner = runAssetGenerationWorkflow,
+    assetRevisionRunner = runAssetRevisionWorkflow,
+    assetSvc = createAssetService({ db }),
 } = {}) {
     const profileSvc = createProfileService({ db });
     const modelConfig = { primaryModel, fallbackModel };
@@ -380,6 +391,7 @@ export function createAgentWorkflowService({
             servicePackages: packages ?? [],
             checklistItems: checklists ?? [],
             skillProfile: profile,
+            ownerName: profile?.owner_name ?? '',
             toolContext,
             logger,
             apiKey,
@@ -402,11 +414,177 @@ export function createAgentWorkflowService({
         };
     }
 
+    /**
+    * Menjalankan Workflow 4: Revisi 1 Aset Bisnis dengan AI (F1) -> Berhenti di Gerbang HITL.
+    */
+    async function triggerAssetRevision(userId, { assetId, revisionNotes }) {
+        const sourceAsset = await assetSvc.getAssetById(userId, assetId);
+
+        if (sourceAsset.is_current_version === false) {
+            throw new AppError(
+                'Aset yang dipilih bukan versi aktif terbaru. Silakan revisi versi terbaru dari aset ini.',
+                {
+                    statusCode: 409,
+                    code: 'ASSET_VERSION_OUTDATED',
+                }
+            );
+        }
+
+        if (!ALLOWED_REVISION_STATUSES.has(sourceAsset.status)) {
+            throw new AppError(
+                `Revisi AI hanya dapat dijalankan untuk aset berstatus revision_requested, approved, finalized, atau published (status saat ini: "${sourceAsset.status}").`,
+                {
+                    statusCode: 400,
+                    code: 'ASSET_REVISION_STATUS_INVALID',
+                }
+            );
+        }
+
+        if (
+            typeof sourceAsset.content_body !== 'string' ||
+            !sourceAsset.content_body.trim()
+        ) {
+            throw new AppError(
+                'Konten aset sumber kosong sehingga tidak dapat direvisi oleh AI.',
+                {
+                    statusCode: 400,
+                    code: 'ASSET_CONTENT_EMPTY',
+                }
+            );
+        }
+
+        const hasContentBody =
+            typeof sourceAsset.content_body === 'string' &&
+            sourceAsset.content_body.trim().length > 0;
+        const hasContentJson =
+            Boolean(sourceAsset.content_json) &&
+            typeof sourceAsset.content_json === 'object' &&
+            !Array.isArray(sourceAsset.content_json);
+
+        if (!hasContentBody && !hasContentJson) {
+            throw new AppError(
+                'Konten aset sumber kosong sehingga tidak dapat direvisi oleh AI.',
+                {
+                    statusCode: 400,
+                    code: 'ASSET_CONTENT_EMPTY',
+                }
+            );
+        }
+
+        const [
+            { data: targetPlan, error: planErr },
+            { data: checklists },
+            { data: packages },
+            profile,
+        ] = await Promise.all([
+            db
+                .from('business_plans')
+                .select('*')
+                .eq('id', sourceAsset.business_plan_id)
+                .eq('user_id', userId)
+                .maybeSingle(),
+            db
+                .from('plan_checklist_items')
+                .select('*')
+                .eq('business_plan_id', sourceAsset.business_plan_id)
+                .order('sort_order', { ascending: true }),
+            db
+                .from('service_packages')
+                .select('*')
+                .eq('business_plan_id', sourceAsset.business_plan_id)
+                .order('price_amount', { ascending: true }),
+            profileSvc.getSkillProfileWithSkills(userId),
+        ]);
+
+        if (planErr) {
+            throw new AppError('Gagal mengambil data rencana bisnis acuan', {
+                statusCode: 500,
+                code: 'BUSINESS_PLAN_FETCH_ERROR',
+                details: planErr.message,
+            });
+        }
+
+        if (!targetPlan) {
+            throw new AppError('Rencana bisnis acuan untuk aset ini tidak ditemukan', {
+                statusCode: 404,
+                code: 'BUSINESS_PLAN_NOT_FOUND',
+            });
+        }
+
+        const logger = loggerFactory({
+            userId,
+            businessPlanId: targetPlan.id,
+            defaultModel: primaryModel,
+        });
+
+        const toolContext = toolContextFactory({
+            userId,
+            dbClient: db,
+            tavilyApiKey,
+        });
+
+        const agentResult = await assetRevisionRunner({
+            sourceAsset,
+            revisionNotes,
+            businessPlan: targetPlan,
+            servicePackages: packages ?? [],
+            checklistItems: checklists ?? [],
+            skillProfile: profile,
+            ownerName: profile?.owner_name ?? '',
+            toolContext,
+            logger,
+            apiKey,
+            config: modelConfig,
+        });
+
+        // Pastikan AI benar-benar memanggil save_business_asset dan membuat versi baru
+        const { data: latestAsset, error: latestAssetErr } = await db
+            .from('business_assets')
+            .select('*')
+            .eq('business_plan_id', sourceAsset.business_plan_id)
+            .eq('user_id', userId)
+            .eq('asset_type', sourceAsset.asset_type)
+            .eq('is_current_version', true)
+            .order('version_number', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+        if (latestAssetErr) {
+            throw new AppError('Gagal memverifikasi versi baru aset hasil revisi', {
+                statusCode: 500,
+                code: 'ASSET_REVISION_VERIFY_ERROR',
+                details: latestAssetErr.message,
+            });
+        }
+
+        if (
+            !latestAsset ||
+            latestAsset.id === sourceAsset.id ||
+            Number(latestAsset.version_number) <= Number(sourceAsset.version_number)
+        ) {
+            throw new AppError(
+                'AI Agent selesai berjalan tetapi belum menyimpan versi revisi baru. Silakan coba lagi dengan catatan revisi yang lebih jelas.',
+                {
+                    statusCode: 502,
+                    code: 'ASSET_REVISION_NOT_SAVED',
+                }
+            );
+        }
+
+        return {
+            agent: agentResult,
+            business_plan_id: targetPlan.id,
+            previous_asset_id: sourceAsset.id,
+            asset: latestAsset,
+        };
+    }
+
     return {
         selectOpportunity,
         triggerSkillAndOpportunity,
         triggerBusinessPlanning,
         triggerAssetGeneration,
+        triggerAssetRevision,
     };
 }
 

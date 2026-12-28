@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import AgentHeader from '../../components/ai-workspace/AgentHeader';
+import AssetRevisionPanel from '../../components/ai-workspace/AssetRevisionPanel';
 import ChatPanel from '../../components/ai-workspace/ChatPanel';
 import ContextCard from '../../components/ai-workspace/ContextCard';
 import OutputCard from '../../components/ai-workspace/OutputCard';
@@ -10,10 +12,37 @@ import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icons';
 import { CARD } from '../../components/ui/Styles';
+import { PROFICIENCY_LEVEL_LABELS } from '../../constants/labels';
 import { useAuth } from '../../context/useAuth';
 import { useAgentExecution } from '../../hooks/useAgentExecution';
-import { PROFICIENCY_LEVEL_LABELS } from '../../constants/labels';
+import { paths } from '../../routes/paths';
+import type { AiWorkspaceRevisionState } from '../../types/approval';
 import type { SkillProfileDraft } from '../../types/skill';
+
+function parseRevisionNavState(
+  rawState: unknown,
+  expectedAssetId: string,
+): AiWorkspaceRevisionState | null {
+  if (typeof rawState !== 'object' || rawState === null) return null;
+  const rec = rawState as Partial<AiWorkspaceRevisionState>;
+  if (rec.mode !== 'asset-revision' || rec.assetId !== expectedAssetId) {
+    return null;
+  }
+  return {
+    mode: 'asset-revision',
+    assetId: rec.assetId,
+    revisionNotes:
+      typeof rec.revisionNotes === 'string' ? rec.revisionNotes : '',
+    source:
+      rec.source === 'approval_center' ? 'approval_center' : 'asset_preview',
+    approvalRequestId:
+      typeof rec.approvalRequestId === 'string'
+        ? rec.approvalRequestId
+        : undefined,
+    assetTitle: typeof rec.assetTitle === 'string' ? rec.assetTitle : undefined,
+    assetType: rec.assetType,
+  };
+}
 
 function getHighestSkillLevelLabel(draft: SkillProfileDraft): string {
   if (draft.skills.some((s) => s.proficiency_level === 'advanced')) {
@@ -44,13 +73,31 @@ const WORKFLOW_BUSY_LABEL = {
   skill_opportunity: 'Analisis Skill & Riset Peluang',
   business_plan: 'Penyusunan Rencana Bisnis',
   asset_generation: 'Pembuatan Draf Aset Bisnis',
+  asset_revision: 'Revisi Aset Bisnis dengan AI',
 } as const;
 
 export default function AiWorkspacePage() {
   const { user } = useAuth();
   const ai = useAgentExecution();
   const [resetOpen, setResetOpen] = useState(false);
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const { session, context, summary } = ai;
+
+  const isRevisionMode = searchParams.get('mode') === 'asset-revision';
+  const revisionAssetId = isRevisionMode
+    ? (searchParams.get('assetId')?.trim() ?? '')
+    : '';
+  const revisionNavState = revisionAssetId
+    ? parseRevisionNavState(location.state, revisionAssetId)
+    : null;
+
+  const handleCloseRevisionPanel = () => {
+    if (ai.working) return;
+    navigate(paths.aiWorkspace, { replace: true });
+  };
 
   const name = user?.fullName ?? 'Pengguna';
   const draft = context?.draft;
@@ -88,6 +135,17 @@ export default function AiWorkspacePage() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
             <AgentHeader working={ai.working} onReset={() => setResetOpen(true)} />
+            {revisionAssetId && (
+              <AssetRevisionPanel
+                key={`${revisionAssetId}:${location.key}`}
+                assetId={revisionAssetId}
+                initialNavState={revisionNavState}
+                busy={ai.working}
+                runningRevision={ai.activeWorkflow === 'asset_revision'}
+                onRunRevision={ai.runAssetRevision}
+                onClose={handleCloseRevisionPanel}
+              />
+            )}
             {ai.activeWorkflow && (
               <div
                 role="status"

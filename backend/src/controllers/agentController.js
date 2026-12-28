@@ -62,3 +62,20 @@ export const runAssetGenerationWorkflowHandler = asyncHandler(async (req, res) =
         message: 'Draf aset bisnis berhasil dibuat dan siap ditinjau di Approval Center',
     });
 });
+
+export const runAssetRevisionWorkflowHandler = asyncHandler(async (req, res) => {
+    const body = req.validated?.body ?? req.body ?? {};
+    const result = await agentWorkflowService.triggerAssetRevision(
+        req.user.id,
+        {
+            assetId: body.asset_id,
+            revisionNotes: body.revision_notes,
+        }
+    );
+
+    res.status(200).json({
+        success: true,
+        data: result,
+        message: 'Versi revisi aset bisnis berhasil dibuat oleh AI Agent dan disimpan sebagai draf baru',
+    });
+});

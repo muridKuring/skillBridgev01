@@ -77,6 +77,7 @@ export const WORKFLOW_STAGE_LABELS = {
     opportunity_selection: 'Pemilihan Peluang',
     business_planning: 'Rencana Bisnis',
     asset_generation: 'Pembuatan Aset',
+    asset_revision: 'Revisi Aset',
     external_execution: 'Aksi Eksternal',
     completed: 'Selesai',
 } as const;
@@ -179,6 +180,24 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
         'Gagal memperbarui status versi aktif aset sebelumnya.',
     ASSET_REVISION_CREATE_ERROR: 'Gagal membuat versi revisi aset baru.',
     ASSET_EXPORT_LOOKUP_ERROR: 'Gagal memeriksa riwayat ekspor berkas aset.',
+    ASSET_VERSION_OUTDATED:
+        'Versi aset bisnis ini sudah usang karena ada versi terbaru. Gunakan versi aktif terbaru untuk melanjutkan.',
+    ASSET_REVISION_REQUESTED:
+        'Aset ini sedang menunggu revisi. Selesaikan revisi dan ajukan persetujuan ulang sebelum menjalankan aksi eksternal.',
+    ASSET_REVISION_STATUS_INVALID:
+        'Revisi dengan AI hanya dapat dijalankan untuk aset berstatus Perlu Revisi, Disetujui, Difinalisasi, atau Dipublikasikan.',
+    ASSET_CONTENT_EMPTY:
+        'Isi aset sumber masih kosong sehingga belum dapat direvisi oleh AI.',
+    ASSET_REVISION_VERIFY_ERROR:
+        'Gagal memverifikasi versi baru aset hasil revisi. Muat ulang halaman untuk memastikan hasilnya.',
+    ASSET_REVISION_NOT_SAVED:
+        'AI selesai memproses tetapi belum menyimpan versi revisi baru. Coba lagi dengan catatan revisi yang lebih jelas.',
+    TARGET_REVISION_STATUS_ERROR:
+        'Gagal memperbarui status aset menjadi Perlu Revisi.',
+    RESOURCE_BUSY:
+        'Proses pada aset bisnis sedang berjalan. Tunggu hingga selesai sebelum menjalankan proses berikutnya.',
+    RATE_LIMIT_EXCEEDED:
+        'Terlalu banyak permintaan. Tunggu beberapa saat sebelum mencoba lagi.',
     EXPORTED_FILE_NOT_FOUND:
         'Berkas ekspor untuk aset ini belum tersedia. Ajukan dan setujui ekspor terlebih dahulu di Pusat Persetujuan.',
     STORAGE_PATH_REQUIRED: 'Lokasi berkas di penyimpanan belum tersedia.',
@@ -248,6 +267,10 @@ export function getApiErrorMessage(
     code?: string | null,
     backendMessage?: string | null,
 ): string {
+    // Pertahankan pesan dinamis backend agar hitung mundur detik Retry-After tetap tampil
+    if (code === 'RATE_LIMIT_EXCEEDED' && backendMessage?.trim()) {
+        return backendMessage;
+    }
     if (code && API_ERROR_MESSAGES[code]) {
         return API_ERROR_MESSAGES[code];
     }
@@ -366,9 +389,39 @@ export const ASSET_LOCK_REASON_MESSAGES: Record<string, string> = {
     pending_approval:
         'Aset ini sedang menunggu keputusan di Pusat Persetujuan, sehingga isi dikunci sementara agar sesuai dengan pengajuan.',
     approved:
-        'Aset ini sudah disetujui dan siap dieksekusi di Pusat Persetujuan. Buat versi revisi baru bila ingin mengubah isi atau mengajukan aksi lain.',
+        'Aset ini sudah disetujui dan siap dieksekusi di Pusat Persetujuan. Gunakan Revisi dengan AI atau Salin Draf Manual bila ingin mengubah isi.',
     finalized:
-        'Aset ini sudah difinalisasi dan dikunci. Buat versi revisi baru untuk melakukan penyesuaian.',
+        'Aset ini sudah difinalisasi dan dikunci. Gunakan Revisi dengan AI atau Salin Draf Manual untuk melakukan penyesuaian.',
     published:
-        'Portofolio ini sudah dipublikasikan. Buat versi revisi baru bila ingin memperbarui isi atau mengajukan ekspor HTML baru.',
+        'Portofolio ini sudah dipublikasikan dan tetap aktif selama revisi. Gunakan Revisi dengan AI atau Salin Draf Manual untuk menyiapkan pembaruan.',
 };
+
+export const TOOL_LABELS: Record<string, string> = {
+    get_user_skills: 'Ambil Profil Keahlian',
+    save_skill_analysis: 'Simpan Analisis Keahlian',
+    search_market_data: 'Riset Pasar',
+    calculate_service_pricing: 'Hitung Harga Layanan',
+    save_business_plan: 'Simpan Rencana Bisnis',
+    generate_business_asset: 'Buat Draf Aset',
+    save_business_asset: 'Simpan Aset Bisnis',
+    finalize_version: 'Finalisasi Versi',
+    export_asset_file: 'Ekspor Berkas Aset',
+    publish_portfolio: 'Publikasi Portofolio',
+    send_pitch_email: 'Kirim Email Penawaran',
+    export_file: 'Ekspor Berkas',
+    send_email: 'Kirim Email',
+    unknown_tool: 'Alat Tidak Dikenali',
+};
+
+export function formatToolName(toolName: string | null | undefined): string {
+    if (!toolName) return '-';
+    const key = toolName.trim().toLowerCase();
+    if(TOOL_LABELS[key]) return TOOL_LABELS[key];
+
+    const reasoningMatch = /^llm_reasoning_turn_(\d+)$/.exec(key);
+    if (reasoningMatch) {
+        return `Penalaran AI (Putaran ${reasoningMatch[1]})`;
+    }
+
+    return toolName;
+}

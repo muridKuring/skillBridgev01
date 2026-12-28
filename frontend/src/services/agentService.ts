@@ -8,7 +8,9 @@ import type {
   ExecutionStep,
   ExternalActionStepInfo,
   StepStatus,
+  WorkflowKind,
 } from '../types/agent';
+import type { BusinessAssetDTO } from '../types';
 import { ApiError, api } from './api';
 
 type UnknownRecord = Record<string, unknown>;
@@ -317,6 +319,55 @@ function computeExternalStepInfo(
   return { state: 'none', timestamp: null, errorMessage: null };
 }
 
+function filterRecordsByActiveAssets(
+  records: UnknownRecord[],
+  idField: 'target_entity_id' | 'business_asset_id',
+  activeAssetIds: Set<string>,
+): UnknownRecord[] {
+  const hasIdField = records.some((rec) => asString(rec[idField]) !== null);
+  // Jika respons server tidak menyertakan field id target, biarkan daftar apa adanya
+  if (!hasIdField) return records;
+  if (activeAssetIds.size === 0) return [];
+  return records.filter((rec) => {
+    const id = asString(rec[idField]);
+    return id !== null && activeAssetIds.has(id);
+  });
+}
+
+function computeActionInfoForActiveAssets(
+  rawApprovals: UnknownRecord[],
+  rawActions: UnknownRecord[],
+  actionsByApprovalId: Map<string, UnknownRecord>,
+  activeAssetIds: Set<string>,
+  hasMatchingActiveAsset: boolean,
+): ExternalActionStepInfo {
+  const scopedApprovals = filterRecordsByActiveAssets(
+    rawApprovals,
+    'target_entity_id',
+    activeAssetIds,
+  );
+  const scopedActions = filterRecordsByActiveAssets(
+    rawActions,
+    'business_asset_id',
+    activeAssetIds,
+  );
+
+  if (
+    scopedApprovals.length === 0 &&
+    scopedActions.length === 0 &&
+    hasMatchingActiveAsset &&
+    (rawApprovals.length > 0 || rawActions.length > 0)
+  ) {
+    return { state: 'superseded', timestamp: null, errorMessage: null };
+  }
+
+  return computeExternalStepInfo(
+    scopedApprovals,
+    scopedActions,
+    actionsByApprovalId,
+  );
+}
+
 function extractWorkflowSummary(raw: unknown): AgentWorkflowSummary {
   const root = asRecord(raw) ?? {};
   const analyses = asArray(root.skill_analyses).map(asRecord).filter((v): v is UnknownRecord => v !== null);
@@ -359,8 +410,21 @@ function extractWorkflowSummary(raw: unknown): AgentWorkflowSummary {
   const activePlanId = asString(activePlan?.id);
 
   const activeAssets = businessAssets.filter((a) => a.is_current_version !== false);
+  const relevantActiveAssets = activePlanId
+    ? activeAssets.filter((a) => asString(a.business_plan_id) === activePlanId)
+    : activeAssets;
+  const activeAssetIds = new Set(
+    relevantActiveAssets
+      .map((a) => asString(a.id))
+      .filter((id): id is string => id !== null),
+  );
+  const activeAssetTypes = new Set(
+    relevantActiveAssets
+      .map((a) => asString(a.asset_type))
+      .filter((t): t is string => t !== null),
+  );
   const assetsForActivePlanCount = activePlanId
-    ? activeAssets.filter((a) => asString(a.business_plan_id) === activePlanId).length
+    ? relevantActiveAssets.length
     : 0;
 
   const actionsByApprovalId = new Map<string, UnknownRecord>();
@@ -404,6 +468,12 @@ function extractWorkflowSummary(raw: unknown): AgentWorkflowSummary {
     (a) => (asString(a.action_type) ?? '').toLowerCase() === 'send_email',
   );
 
+  const activeExportActions = filterRecordsByActiveAssets(
+    exportActions,
+    'business_asset_id',
+    activeAssetIds,
+  );
+
   const assetTypeById = new Map<string, string>();
   for (const asset of businessAssets) {
     const id = asString(asset.id);
@@ -412,7 +482,7 @@ function extractWorkflowSummary(raw: unknown): AgentWorkflowSummary {
   }
 
   const exportedFormatsSet = new Set<'pdf' | 'html'>();
-  for (const act of exportActions) {
+  for (const act of activeExportActions) {
     if ((asString(act.execution_status) ?? '').toLowerCase() !== 'success') continue;
     const url = (asString(act.exported_file_url) ?? '').toLowerCase();
     const assetId = asString(act.business_asset_id);
@@ -440,10 +510,28 @@ function extractWorkflowSummary(raw: unknown): AgentWorkflowSummary {
     assetsForActivePlanCount,
     pendingApprovalsCount,
     readyToExecuteCount,
-    exportAction: computeExternalStepInfo(exportApprovals, exportActions, actionsByApprovalId),
+    exportAction: computeActionInfoForActiveAssets(
+      exportApprovals,
+      exportActions,
+      actionsByApprovalId,
+      activeAssetIds,
+      activeAssetTypes.has('proposal_pdf') || activeAssetTypes.has('portfolio_html'),
+    ),
     exportedFormats: [...exportedFormatsSet],
-    publishAction: computeExternalStepInfo(publishApprovals, publishActions, actionsByApprovalId),
-    emailAction: computeExternalStepInfo(emailApprovals, emailActions, actionsByApprovalId),
+    publishAction: computeActionInfoForActiveAssets(
+      publishApprovals,
+      publishActions,
+      actionsByApprovalId,
+      activeAssetIds,
+      activeAssetTypes.has('portfolio_html'),
+    ),
+    emailAction: computeActionInfoForActiveAssets(
+      emailApprovals,
+      emailActions,
+      actionsByApprovalId,
+      activeAssetIds,
+      activeAssetTypes.has('pitch_draft'),
+    ),
   };
 }
 
@@ -486,6 +574,16 @@ function applyExternalStepState(
         label: 'Menunggu Persetujuan',
         errorDetail: null,
         summary: 'Pengajuan sudah dikirim dan menunggu keputusan di halaman Persetujuan.',
+      };
+    case 'superseded':
+      return {
+        ...base,
+        status: 'pending',
+        label: 'Belum Diajukan',
+        createdAt: null,
+        errorDetail: null,
+        summary:
+          'Versi aktif terbaru belum diajukan. Ajukan melalui Pratinjau Aset.',
       };
     case 'ready_to_execute':
       return {
@@ -670,8 +768,28 @@ export function getErrorMessage(error: unknown): string {
   return 'Terjadi kendala saat menghubungi server.';
 }
 
+export function extractRevisedAsset(raw: unknown): BusinessAssetDTO | null {
+  const asset = asRecord(asRecord(raw)?.asset);
+  if (!asset) return null;
+
+  const id = asString(asset.id);
+  const assetType = asString(asset.asset_type);
+  const versionNumber = asNumber(asset.version_number);
+  if (
+    !id ||
+    versionNumber <= 0 ||
+    (assetType !== 'portfolio_html' &&
+      assetType !== 'proposal_pdf' &&
+      assetType !== 'pitch_draft')
+  ) {
+    return null;
+  }
+
+  return asset as unknown as BusinessAssetDTO;
+}
+
 export function summarizeWorkflowResult(
-  kind: 'skill_opportunity' | 'business_plan' | 'asset_generation',
+  kind: WorkflowKind,
   raw: unknown,
 ): string {
   const rec = asRecord(raw) ?? {};
@@ -690,6 +808,20 @@ export function summarizeWorkflowResult(
     const title = buildPlanDisplayTitle(plan, []);
     const label = title ? `"${title}"` : 'Rencana bisnis baru';
     return `${label} berhasil disusun (${packages.length} paket layanan, ${checklists.length} langkah kerja). Buka halaman Rencana Bisnis untuk meninjaunya.`;
+  }
+
+  if (kind === 'asset_revision') {
+    const asset = asRecord(rec.asset);
+    const title = asString(asset?.title);
+    const version = asNumber(asset?.version_number);
+    const assetType = asString(asset?.asset_type);
+    const typeLabel = assetType
+      ? formatLabel(ASSET_TYPE_LABELS, assetType, 'Aset Bisnis')
+      : 'Aset Bisnis';
+    if (title && version > 0) {
+      return `Revisi selesai! ${typeLabel} "${title}" (v${version}) berhasil disimpan sebagai draf baru. Tinjau di Pratinjau Aset sebelum mengajukan persetujuan di Pusat Persetujuan.`;
+    }
+    return 'Revisi aset bisnis selesai dan disimpan sebagai draf versi baru. Tinjau hasilnya di Pratinjau Aset sebelum mengajukan persetujuan.';
   }
 
   const assets = asArray(rec.assets);
@@ -799,5 +931,15 @@ export const agentService = {
     const trimmed = params?.customNotes?.trim();
     if (trimmed) body.custom_notes = trimmed;
     return api.post<unknown>('/agent/workflows/business-assets', body);
+  },
+
+  async runAssetRevision(params: {
+    assetId: string;
+    revisionNotes: string;
+  }): Promise<unknown> {
+    return api.post<unknown>('/agent/workflows/asset-revision', {
+      asset_id: params.assetId,
+      revision_notes: params.revisionNotes.trim(),
+    });
   },
 };

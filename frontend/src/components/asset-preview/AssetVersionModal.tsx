@@ -4,6 +4,7 @@ import {
 } from '../../constants/labels';
 import {
     canCreateAssetRevision,
+    canReviseAssetWithAi,
     type AssetVersionDTO,
     type BusinessAssetDTO,
 } from '../../types/asset';
@@ -29,6 +30,7 @@ interface AssetVersionModalProps {
     revising: boolean;
     onRetry: () => void;
     onRequestRevision: (asset: BusinessAssetDTO) => void;
+    onReviseWithAi: (asset: BusinessAssetDTO) => void;
     onClose: () => void;
 }
 
@@ -40,6 +42,7 @@ export default function AssetVersionModal({
     revising,
     onRetry,
     onRequestRevision,
+    onReviseWithAi,
     onClose,
 }: AssetVersionModalProps) {
     if (!asset) return null;
@@ -53,16 +56,28 @@ export default function AssetVersionModal({
             onClose={onClose}
             footer={
                 <>
+                    {canReviseAssetWithAi(asset.status) && (
+                        <Button
+                            variant="primary"
+                            disabled={revising}
+                            onClick={() => onReviseWithAi(asset)}
+                        >
+                            Revisi dengan AI →
+                        </Button>
+                    )}
                     {canCreateAssetRevision(asset.status) && (
                         <Button
                             loading={revising}
                             disabled={revising}
                             onClick={() => onRequestRevision(asset)}
                         >
-                            Buat Versi Revisi Baru (v{asset.version_number + 1})
+                            Salin Draf Manual (v{asset.version_number + 1})
                         </Button>
                     )}
-                    <Button variant="primary" onClick={onClose}>
+                    <Button
+                        variant={canReviseAssetWithAi(asset.status) ? undefined : 'primary'}
+                        onClick={onClose}
+                    >
                         Tutup
                     </Button>
                 </>

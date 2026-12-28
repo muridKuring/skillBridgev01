@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="id">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Portofolio</title>
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+        <link rel="stylesheet" href="template-portofolio-1.css" />
+    </head>
+    <body>
+        <div id="app"></div>
+
+        <script>
+            // Template pratinjau desain lokal; produksi memakai SSR deterministik di portfolioRenderer.js.
+            const data = {
+                name: "Nadia Pratama",
+                role: "Desainer UI",
+                photo: "",
+                email: "nadia@example.com",
+                headline: "Desainer UI untuk usaha kecil yang ingin aplikasinya mudah dipakai",
+                about: "Saya mahasiswa desain komunikasi visual. Saya merancang antarmuka yang ringkas, dimulai dari memahami cara pemilik usaha bekerja sehari-hari.",
+                contacts: [
+                    { label: "Email", url: "mailto:nadia@example.com" },
+                    { label: "WhatsApp", url: "https://wa.me/620000000000" },
+                    { label: "LinkedIn", url: "https://linkedin.com" },
+                ],
+                projects: [
+                    { title: "Aplikasi kasir warung", role: "Desainer UI", year: "2026", image: "", link: "https://example.com", description: "Merancang ulang alur transaksi agar pesanan bisa dicatat dalam lebih sedikit langkah." },
+                    { title: "Situs katalog toko kue", role: "Desain dan front-end", year: "2025", image: "", link: "", description: "Katalog sederhana yang mengarahkan pembeli langsung ke pemesanan lewat WhatsApp." },
+                ],
+                services: [
+                    { name: "Desain landing page", detail: "1 halaman, 2 kali revisi", price: "Rp500.000" },
+                    { name: "Desain aplikasi", detail: "Hingga 8 layar, termasuk prototipe", price: "Rp1.500.000" },
+                ],
+                skills: ["Figma", "Desain UI", "Prototipe", "HTML dan CSS"],
+            };
+
+            function el(tag, props = {}, ...children) {
+                const node = Object.assign(document.createElement(tag), props);
+                node.append(...children.filter(Boolean));
+                return node;
+            }
+            const isHttps = (u) => /^https:\/\/[^\s]+$/i.test((u || "").trim());
+            const isMailto = (u) => /^mailto:[^\s?#@]+@[^\s?#@]+\.[^\s?#@]+$/i.test((u || "").trim());
+            const safeUrl = (u) => (isHttps(u) || isMailto(u) ? u.trim() : null);
+            const link = (url, label) => {
+                const valid = safeUrl(url);
+                if (!valid) return null;
+                const attrs = { href: valid, textContent: label, rel: "noopener noreferrer" };
+                if (isHttps(valid)) attrs.target = "_blank";
+                return el("a", attrs);
+            };
+            const text = (tag, value, className = "") => value && el(tag, { textContent: value, className });
+
+            document.addEventListener("error", (e) => {
+                if (e.target && e.target.tagName === "IMG") e.target.remove();
+            }, true);
+
+            function render(d) {
+                document.title = `${d.name} | Portofolio`;
+                const first = d.name.trim().split(/\s+/)[0] || d.name.trim();
+                const accent = (t) => el("span", { className: "accent", textContent: t });
+                const jump = (id, label, cls = "") => el("a", { href: "#" + id, textContent: label, className: cls });
+                const img = (src, alt, className = "") =>
+                    isHttps(src) ? el("img", { src: src.trim(), alt, className, referrerpolicy: "no-referrer" }) : null;
+                const photo = () => img(d.photo, `Foto ${d.name}`, "photo");
+                const block = (id, cls, ...body) => el("section", { id, className: cls }, el("div", { className: "wrap" }, ...body));
+                const title = (a, b) => el("h2", {}, a + " ", accent(b));
+
+                const showAbout = Boolean(d.about || d.skills?.length);
+                const showContact = Boolean(d.email || d.contacts?.length);
+                const menu = [
+                    ["tentang", "Tentang", showAbout],
+                    ["layanan", "Layanan", d.services?.length],
+                    ["karya", "Karya", d.projects?.length],
+                ].filter((m) => m[2]);
+
+                const app = document.getElementById("app");
+                app.replaceChildren(
+                    el("nav", {}, el("div", { className: "wrap bar" },
+                        el("b", {}, accent(first.slice(0, 3)), first.slice(3)),
+                        el("div", { className: "menu" }, ...menu.map((m) => jump(m[0], m[1]))),
+                        showContact && jump("kontak", "Hubungi saya", "btn light")
+                    )),
+                    block("beranda", "hero",
+                        el("div", {},
+                            el("h1", {}, "Halo", el("br"), "Saya ", accent(first), el("br"), d.role),
+                            text("p", d.headline),
+                            el("div", { className: "actions" },
+                                showContact && jump("kontak", "Hubungi saya", "btn dark"),
+                                d.projects?.length && jump("karya", "Lihat karya", "btn")
+                            )
+                        ),
+                        photo()
+                    )
+                );
+
+                if (showAbout) {
+                    app.append(block("tentang", "about", photo(), el("div", {},
+                        title("Tentang", "saya"),
+                        text("p", d.about),
+                        d.skills?.length && el("ul", { className: "skills" }, ...d.skills.map((s) => text("li", s)))
+                    )));
+                }
+
+                if (d.services?.length) {
+                    app.append(block("layanan", "list", title("Layanan", "saya"),
+                        el("div", { className: "grid" }, ...d.services.map((s) =>
+                            el("article", {}, text("h3", s.name), text("p", s.detail), text("strong", s.price, "accent"))
+                        ))
+                    ));
+                }
+
+                if (d.projects?.length) {
+                    app.append(block("karya", "list", title("Karya", "saya"),
+                        el("div", { className: "grid" }, ...d.projects.map((p) => {
+                            const meta = [p.role, p.year].filter(Boolean).join(" · ");
+                            return el("article", {},
+                                img(p.image, `Tampilan ${p.title}`),
+                                text("h3", p.title),
+                                text("p", meta, "meta"),
+                                text("p", p.description),
+                                link(p.link, "Lihat proyek")
+                            );
+                        }))
+                    ));
+                }
+
+                if (showContact) {
+                    const field = (name, label, type = "input") =>
+                        el(type, { name, placeholder: label, ariaLabel: label, required: true });
+                    const form = el("form", {},
+                        field("nama", "Nama lengkap"),
+                        field("subjek", "Subjek"),
+                        field("pesan", "Pesan", "textarea"),
+                        el("button", { className: "btn dark", textContent: "Tulis email" })
+                    );
+                    form.addEventListener("submit", (e) => {
+                        e.preventDefault();
+                        const f = new FormData(form);
+                        const nama = String(f.get("nama") || "").trim();
+                        const subjek = String(f.get("subjek") || "").trim();
+                        const pesan = String(f.get("pesan") || "").trim();
+                        const body = nama ? `${pesan}\n\n${nama}` : pesan;
+                        location.href = `mailto:${d.email}?subject=${encodeURIComponent(subjek)}&body=${encodeURIComponent(body)}`;
+                    });
+                    app.append(block("kontak", "contact", title("Hubungi", "saya"),
+                        d.email ? form : text("p", "Silakan pilih salah satu tautan kontak di bawah ini.", "contact-note")
+                    ));
+                }
+
+                app.append(el("footer", {},
+                    d.contacts?.length && el("div", {}, ...d.contacts.map((c) => link(c.url, c.label))),
+                    el("small", { textContent: "Dibuat dengan SkillBridge" })
+                ));
+            }
+            render(data);
+        </script>
+    </body>
+</html>

@@ -1,11 +1,15 @@
-import { WORKFLOW_STAGES, buildSystemPrompt } from '../prompts/systemPrompts.js';
+import {
+    WORKFLOW_STAGES,
+    buildPortfolioContextLines,
+    buildSystemPrompt,
+} from '../prompts/systemPrompts.js';
 import { runAgentOrchestrator } from '../orchestrator/geminiOrchestrator.js';
 import { createTier1Tools } from '../tools/tier1Tools.js';
 
 /**
 * Workflow Tahap 3:
 * Membaca rencana bisnis + paket layanan + profil/proyek sampel user ->
-* membuat dan menyimpan 3 draf aset (portfolio_html, proposal_pdf, pitch_draft) ->
+* membuat dan menyimpan 3 draf aset (portfolio_html via content_json, proposal_pdf, pitch_draft) ->
 * berhenti di gerbang HITL (Approval Center).
 */
 export async function runAssetGenerationWorkflow({
@@ -13,6 +17,7 @@ export async function runAssetGenerationWorkflow({
     servicePackages = [],
     checklistItems = [],
     skillProfile = null,
+    ownerName = '',
     toolContext,
     logger,
     apiKey,
@@ -43,18 +48,8 @@ export async function runAssetGenerationWorkflow({
         `- Ruang Lingkup Kerja: ${businessPlan.scope_of_work}`,
         `- Paket Layanan:\n${packageSummary || '  (Belum ada rincian paket)'}`,
         `- Langkah Kerja:\n${checklistSummary || '  (Belum ada rincian checklist)'}`,
+        ...buildPortfolioContextLines({ skillProfile, ownerName }),
     ];
-
-    if (skillProfile?.skills?.length > 0) {
-        const sampleProjects = skillProfile.skills.flatMap((s) =>
-            (s.sample_projects || []).map((proj) => `${s.skill_name}: ${proj.title} (${proj.description || ''})`)
-        );
-        if (sampleProjects.length > 0) {
-            contextLines.push(
-                `- Proyek Sampel Nyata Pengguna (gunakan ini di portofolio, jangan mengarang proyek fiktif):\n  * ${sampleProjects.join('\n  * ')}`
-            );
-        }
-    }
 
     if (customNotes?.trim()) {
         contextLines.push(`- Preferensi Gaya/Catatan Pengguna: ${customNotes.trim()}`);
@@ -75,9 +70,9 @@ export async function runAssetGenerationWorkflow({
 
     const userPrompt = [
         `Buatkan dan simpan ketiga draf aset bisnis untuk rencana bisnis saya (business_plan_id: ${businessPlan.id}):`,
-        '1) Halaman portofolio satu halaman lengkap (asset_type: "portfolio_html"),',
-        '2) Naskah proposal penawaran terstruktur (asset_type: "proposal_pdf"), dan',
-        '3) Draf pesan pitch penawaran untuk calon klien pertama (asset_type: "pitch_draft").',
+        '1) Halaman portofolio terstruktur (asset_type: "portfolio_html") — WAJIB kirim data lewat content_json tanpa menulis HTML mentah di content_body,',
+        '2) Naskah proposal penawaran terstruktur (asset_type: "proposal_pdf") lewat content_body, dan',
+        '3) Draf pesan pitch penawaran untuk calon klien pertama (asset_type: "pitch_draft") lewat content_body.',
         'Panggil save_business_asset untuk masing-masing aset agar semuanya tersimpan sebagai draf untuk saya tinjau di Approval Center.',
     ].join(' ');
 

@@ -6,11 +6,14 @@ import {
 import type {
   Confidence,
   ConfidenceLevel,
+  DraftPublicContact,
   DraftSampleProject,
   DraftSkillItem,
   InterestLevel,
   ProficiencyLevel,
   ProfileErrors,
+  PublicContactErrors,
+  PublicContactItem,
   SampleProject,
   SkillAnalysis,
   SkillAnalysisRecord,
@@ -25,6 +28,7 @@ import { api } from './api';
 
 export const MAX_SKILLS = 12;
 export const MAX_PROJECTS_PER_SKILL = 20;
+export const MAX_PUBLIC_CONTACTS = 10;
 
 export const SKILL_CATEGORIES = [
   'Programming / Web Development',
@@ -41,8 +45,61 @@ export const EMPTY_SKILL_PROFILE: SkillProfileDraft = {
   weekly_available_hours: 10,
   income_target: 0,
   summary_notes: '',
+  public_email: '',
+  photo_url: '',
+  public_contacts: [],
   skills: [],
 };
+
+const EMAIL_REGEX =
+  /^[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+
+export function isValidEmailAddress(raw: string): boolean {
+  if (typeof raw !== 'string' || raw.length < 5 || raw.length > 254) return false;
+  if (/[\s\r\n\0]/.test(raw) || raw.includes('..')) return false;
+  const [localPart] = raw.split('@');
+  if (!localPart || localPart.startsWith('.') || localPart.endsWith('.')) return false;
+  return EMAIL_REGEX.test(raw);
+}
+
+export function isValidHttpsUrl(raw: string): boolean {
+  if (typeof raw !== 'string' || !raw || /[\s\r\n\0]/.test(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    return (
+      parsed.protocol === 'https:' &&
+      Boolean(parsed.hostname) &&
+      parsed.hostname.includes('.') &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isValidMailtoUrl(raw: string): boolean {
+  if (typeof raw !== 'string' || !raw || /[\s\r\n\0]/.test(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    if (
+      parsed.protocol !== 'mailto:' ||
+      parsed.hostname ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return false;
+    }
+    if (parsed.search || parsed.hash) return false;
+    return isValidEmailAddress(decodeURIComponent(parsed.pathname || ''));
+  } catch {
+    return false;
+  }
+}
+
+export function isValidContactUrl(raw: string): boolean {
+  return isValidHttpsUrl(raw) || isValidMailtoUrl(raw);
+}
 
 export function createLocalKey(prefix = 'skill'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -66,17 +123,19 @@ export function createEmptySampleProject(): DraftSampleProject {
   return {
     title: '',
     description: '',
+    role: '',
+    year: '',
+    image: '',
+    link: '',
     url: '',
   };
 }
 
-function isValidHttpUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
+export function createEmptyPublicContact(): DraftPublicContact {
+  return {
+    label: '',
+    url: '',
+  };
 }
 
 function extractReadableText(value: unknown): string {
@@ -157,26 +216,71 @@ function normalizeInterest(raw: unknown): InterestLevel {
   return 'medium';
 }
 
-function normalizeSampleProjects(raw: unknown): DraftSampleProject[] {
+function normalizePublicContacts(raw: unknown): DraftPublicContact[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
     .map((item) => ({
-      title: typeof item.title === 'string' ? item.title : '',
-      description: typeof item.description === 'string' ? item.description : '',
+      label: typeof item.label === 'string' ? item.label : '',
       url: typeof item.url === 'string' ? item.url : '',
     }));
 }
 
+function normalizeSampleProjects(raw: unknown): DraftSampleProject[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => {
+      const rawLink =
+        typeof item.link === 'string' && item.link.trim()
+          ? item.link
+          : typeof item.url === 'string'
+            ? item.url
+            : '';
+      const rawYear =
+        typeof item.year === 'number' && Number.isInteger(item.year)
+          ? String(item.year)
+          : typeof item.year === 'string'
+            ? item.year
+            : '';
+
+      return {
+        title: typeof item.title === 'string' ? item.title : '',
+        description: typeof item.description === 'string' ? item.description : '',
+        role: typeof item.role === 'string' ? item.role : '',
+        year: rawYear,
+        image: typeof item.image === 'string' ? item.image : '',
+        link: rawLink,
+        url: rawLink,
+      };
+    });
+}
+
+function buildPublicContactsPayload(contacts: DraftPublicContact[]): PublicContactItem[] {
+  return contacts
+    .map((c) => ({
+      label: c.label.trim(),
+      url: c.url.trim(),
+    }))
+    .filter((c) => c.label.length > 0 || c.url.length > 0);
+}
+
 function buildSkillPayload(item: DraftSkillItem) {
   const sample_projects: SampleProject[] = item.sample_projects.map((p) => {
-    const cleanUrl = p.url.trim();
+    const cleanRole = p.role.trim();
+    const cleanYear = p.year.trim();
+    const cleanImage = p.image.trim();
+    const cleanLink = (p.link || p.url).trim();
     const project: SampleProject = {
       title: p.title.trim(),
       description: p.description.trim(),
     };
-    if (cleanUrl) {
-      project.url = cleanUrl;
+    if (cleanRole) project.role = cleanRole;
+    if (cleanYear) project.year = cleanYear;
+    if (cleanImage) project.image = cleanImage;
+    if (cleanLink) {
+      project.link = cleanLink;
+      project.url = cleanLink;
     }
     return project;
   });
@@ -196,6 +300,9 @@ export function serializeSkillDraft(draft: SkillProfileDraft): string {
     weekly_available_hours: Math.round(Number(draft.weekly_available_hours) || 0),
     income_target: Math.max(0, Number(draft.income_target) || 0),
     summary_notes: draft.summary_notes.trim(),
+    public_email: draft.public_email.trim(),
+    photo_url: draft.photo_url.trim(),
+    public_contacts: buildPublicContactsPayload(draft.public_contacts),
     skills: draft.skills.map((s) => ({
       id: s.id ?? null,
       ...buildSkillPayload(s),
@@ -251,13 +358,16 @@ export function mapProfileToDraft(
   skills: UserSkillRecord[],
 ): SkillProfileDraft {
   if (!profile) {
-    return { ...EMPTY_SKILL_PROFILE, skills: [] };
+    return { ...EMPTY_SKILL_PROFILE, public_contacts: [], skills: [] };
   }
   return {
     goal_statement: profile.goal_statement ?? '',
     weekly_available_hours: Number(profile.weekly_available_hours) || 1,
     income_target: Number(profile.income_target) || 0,
     summary_notes: profile.summary_notes ?? '',
+    public_email: profile.public_email ?? '',
+    photo_url: profile.photo_url ?? '',
+    public_contacts: normalizePublicContacts(profile.public_contacts),
     skills: skills.map(mapSkillRecordToDraft),
   };
 }
@@ -333,6 +443,47 @@ export function validateProfile(draft: SkillProfileDraft): ProfileErrors {
     errors.summary_notes = 'Catatan ringkas maksimal 2000 karakter.';
   }
 
+  const publicEmail = draft.public_email.trim();
+  if (publicEmail) {
+    if (publicEmail.length > 254 || !isValidEmailAddress(publicEmail)) {
+      errors.public_email = 'Format email publik tidak valid (contoh: nama@domain.com).';
+    }
+  }
+
+  const photoUrl = draft.photo_url.trim();
+  if (photoUrl) {
+    if (photoUrl.length > 1000 || !isValidHttpsUrl(photoUrl)) {
+      errors.photo_url = 'URL foto profil wajib menggunakan https:// yang valid.';
+    }
+  }
+
+  if (draft.public_contacts.length > MAX_PUBLIC_CONTACTS) {
+    errors.public_contacts = `Maksimal ${MAX_PUBLIC_CONTACTS} kontak publik.`;
+  }
+
+  const publicContactItems: Record<number, PublicContactErrors> = {};
+  draft.public_contacts.forEach((contact, idx) => {
+    const cErr: PublicContactErrors = {};
+    const label = contact.label.trim();
+    const url = contact.url.trim();
+
+    if (!label) cErr.label = 'Label kontak wajib diisi.';
+    else if (label.length > 50) cErr.label = 'Maksimal 50 karakter.';
+
+    if (!url) cErr.url = 'URL kontak wajib diisi.';
+    else if (url.length > 500) cErr.url = 'Maksimal 500 karakter.';
+    else if (!isValidContactUrl(url)) {
+      cErr.url = 'Gunakan tautan https:// atau mailto: yang valid.';
+    }
+
+    if (Object.keys(cErr).length > 0) {
+      publicContactItems[idx] = cErr;
+    }
+  });
+  if (Object.keys(publicContactItems).length > 0) {
+    errors.publicContactItems = publicContactItems;
+  }
+
   if (draft.skills.length === 0) {
     errors.skills = 'Tambahkan minimal satu keahlian utama.';
   }
@@ -358,9 +509,21 @@ export function validateProfile(draft: SkillProfileDraft): ProfileErrors {
       if (!proj.description.trim()) pErr.description = 'Deskripsi proyek wajib diisi.';
       else if (proj.description.trim().length > 1000) pErr.description = 'Maksimal 1000 karakter.';
 
-      const url = proj.url.trim();
-      if (url && !isValidHttpUrl(url)) {
-        pErr.url = 'Gunakan URL lengkap (contoh: https://...).';
+      if (proj.role.trim().length > 100) {
+        pErr.role = 'Peran maksimal 100 karakter.';
+      }
+      if (proj.year.trim().length > 20) {
+        pErr.year = 'Tahun maksimal 20 karakter.';
+      }
+
+      const image = proj.image.trim();
+      if (image && (image.length > 1000 || !isValidHttpsUrl(image))) {
+        pErr.image = 'URL gambar wajib menggunakan https:// yang valid.';
+      }
+
+      const link = (proj.link || proj.url).trim();
+      if (link && (link.length > 500 || !isValidHttpsUrl(link))) {
+        pErr.link = 'Tautan proyek wajib menggunakan https:// yang valid.';
       }
 
       if (Object.keys(pErr).length > 0) {
@@ -399,6 +562,7 @@ export function getCompleteness(draft: SkillProfileDraft) {
   const hasTarget = draft.income_target > 0;
   const hasNotes = draft.summary_notes.trim().length > 0;
 
+  // Identitas publik portofolio (foto, email, kontak) tetap opsional agar akun tanpa foto tetap bisa 100%.
   const checks: [string, boolean][] = [
     ['Tujuan utama', hasGoal],
     ['Daftar keahlian', hasSkills],
@@ -436,11 +600,9 @@ export function isAnalysisStale(
     .filter((t) => !Number.isNaN(t))
     .reduce((max, t) => Math.max(max, t), 0);
 
-  // Beri toleransi 2 detik agar analisis yang baru saja selesai tidak salah ditandai usang.
   return latestEditTime - analysisTime > 2000;
 }
 
-/** Mengembalikan alasan singkat bila profil yang tersimpan belum memenuhi syarat eksekusi Workflow 1. */
 export function summarizeProfileBlockReason(
   profileRecord: SkillProfileRecord | null,
   draft: SkillProfileDraft,
@@ -463,6 +625,15 @@ export function summarizeProfileBlockReason(
   if (errs.summary_notes) {
     return 'Catatan ringkas melebihi 2000 karakter. Perbaiki & simpan Profil Skill dulu.';
   }
+  if (errs.public_email) {
+    return 'Email publik portofolio tidak valid. Perbaiki atau kosongkan lalu simpan profil.';
+  }
+  if (errs.photo_url) {
+    return 'URL foto profil wajib https:// yang valid. Perbaiki atau kosongkan lalu simpan profil.';
+  }
+  if (errs.public_contacts || errs.publicContactItems) {
+    return 'Periksa kembali daftar kontak publik (label & tautan https:// atau mailto:).';
+  }
   if (errs.skills) {
     return 'Tambahkan minimal 1 keahlian dan simpan Profil Skill dulu.';
   }
@@ -473,14 +644,6 @@ export function summarizeProfileBlockReason(
 }
 
 /* ---------- akses API backend ---------- */
-export interface LoadedSkillWorkspace {
-  profileRecord: SkillProfileRecord | null;
-  skills: UserSkillRecord[];
-  draft: SkillProfileDraft;
-  analysis: SkillAnalysis | null;
-  opportunitiesCount: number;
-}
-
 export interface LoadedSkillWorkspace {
   profileRecord: SkillProfileRecord | null;
   skills: UserSkillRecord[];
@@ -548,12 +711,17 @@ export const skillService = {
     previousSkills: UserSkillRecord[],
     onSkillSynced?: (localKey: string, record: UserSkillRecord) => void,
   ): Promise<{ profileRecord: SkillProfileRecord; skills: UserSkillRecord[] }> {
+    const public_contacts = buildPublicContactsPayload(draft.public_contacts);
+
     // 1. Wajib PUT /api/profiles/me lebih dulu agar akun baru tidak terkena 400 PROFILE_REQUIRED.
     const rawSaved = await api.put<unknown>('/profiles/me', {
       goal_statement: draft.goal_statement.trim(),
       weekly_available_hours: Math.round(draft.weekly_available_hours),
       income_target: Math.max(0, Number(draft.income_target) || 0),
       summary_notes: draft.summary_notes.trim() || null,
+      public_email: draft.public_email.trim() || null,
+      photo_url: draft.photo_url.trim() || null,
+      public_contacts,
     });
 
     const profileRecord =
@@ -564,6 +732,9 @@ export const skillService = {
         weekly_available_hours: Math.round(draft.weekly_available_hours),
         income_target: Math.max(0, Number(draft.income_target) || 0),
         summary_notes: draft.summary_notes.trim() || null,
+        public_email: draft.public_email.trim() || null,
+        photo_url: draft.photo_url.trim() || null,
+        public_contacts,
       } as SkillProfileRecord);
 
     const prevById = new Map(previousSkills.map((s) => [s.id, s]));

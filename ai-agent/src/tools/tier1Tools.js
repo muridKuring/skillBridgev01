@@ -75,12 +75,151 @@ const saveBusinessPlanArgsSchema = z.object({
         .max(3, 'Maksimal 3 paket layanan'),
 });
 
-const saveBusinessAssetArgsSchema = z.object({
-    business_plan_id: z.string().uuid('business_plan_id harus berupa UUID valid'),
-    asset_type: z.enum(['portfolio_html', 'proposal_pdf', 'pitch_draft']),
-    title: z.string().min(3),
-    content_body: z.string().min(20, 'Konten draf aset tidak boleh kosong'),
+const EMAIL_REGEX =
+    /^[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+
+function isValidEmail(val) {
+    if (typeof val !== 'string' || val.length < 5 || val.length > 254) return false;
+    if (/[\s\r\n\0]/.test(val) || val.includes('..')) return false;
+    const [localPart] = val.split('@');
+    if (!localPart || localPart.startsWith('.') || localPart.endsWith('.')) return false;
+    return EMAIL_REGEX.test(val);
+}
+
+function isValidHttps(raw) {
+    if (typeof raw !== 'string' || !raw || /[\s\r\n\0]/.test(raw)) return false;
+    try {
+        const parsed = new URL(raw);
+        return (
+            parsed.protocol === 'https:' &&
+            Boolean(parsed.hostname) &&
+            parsed.hostname.includes('.') &&
+            !parsed.username &&
+            !parsed.password
+        );
+    } catch {
+        return false;
+    }
+}
+
+function isValidContact(raw) {
+    if (isValidHttps(raw)) return true;
+    if (typeof raw !== 'string' || !raw || /[\s\r\n\0]/.test(raw)) return false;
+    try {
+        const parsed = new URL(raw);
+        if (parsed.protocol !== 'mailto:' || parsed.hostname || parsed.username || parsed.password) {
+            return false;
+        }
+        if (parsed.search || parsed.hash) return false;
+        return isValidEmail(decodeURIComponent(parsed.pathname || ''));
+    } catch {
+        return false;
+    }
+}
+
+const emptyOrStr = (val) => (val === null || val === undefined ? '' : typeof val === 'string' ? val.trim() : val);
+const yearOrStr = (val) => {
+    if (val === null || val === undefined) return '';
+    if (typeof val === 'number' && Number.isInteger(val)) return String(val);
+    return typeof val === 'string' ? val.trim() : val;
+};
+
+const portfolioContentJsonArgsSchema = z.object({
+    name: z.string().trim().min(1, 'name portofolio wajib diisi').max(120),
+    role: z.string().trim().min(1, 'role portofolio wajib diisi').max(120),
+    photo: z.preprocess(
+        emptyOrStr,
+        z.string().max(1000).refine((v) => v === '' || isValidHttps(v), 'photo wajib kosong atau https:// valid')
+    ),
+    email: z.preprocess(
+        emptyOrStr,
+        z.string().max(254).refine((v) => v === '' || isValidEmail(v), 'email wajib kosong atau email valid')
+    ),
+    headline: z.preprocess(emptyOrStr, z.string().max(300)),
+    about: z.preprocess(emptyOrStr, z.string().max(2000)),
+    contacts: z.preprocess(
+        (v) => (v === null || v === undefined ? [] : v),
+        z.array(
+            z.object({
+                label: z.string().trim().min(1).max(50),
+                url: z.string().trim().max(500).refine(isValidContact, 'URL kontak wajib https:// atau mailto: valid'),
+            })
+        ).max(10)
+    ),
+    projects: z.preprocess(
+        (v) => (v === null || v === undefined ? [] : v),
+        z.array(
+            z.object({
+                title: z.string().trim().min(1).max(200),
+                role: z.preprocess(emptyOrStr, z.string().max(100)),
+                year: z.preprocess(yearOrStr, z.string().max(20)),
+                image: z.preprocess(
+                    emptyOrStr,
+                    z.string().max(1000).refine((v) => v === '' || isValidHttps(v), 'image proyek wajib kosong atau https:// valid')
+                ),
+                link: z.preprocess(
+                    emptyOrStr,
+                    z.string().max(500).refine((v) => v === '' || isValidHttps(v), 'link proyek wajib kosong atau https:// valid')
+                ),
+                description: z.preprocess(emptyOrStr, z.string().max(1000)),
+            })
+        ).max(20)
+    ),
+    services: z.preprocess(
+        (v) => (v === null || v === undefined ? [] : v),
+        z.array(
+            z.object({
+                name: z.string().trim().min(1).max(150),
+                detail: z.preprocess(emptyOrStr, z.string().max(500)),
+                price: z.preprocess(emptyOrStr, z.string().max(80)),
+            })
+        ).max(10)
+    ),
+    skills: z.preprocess(
+        (v) => (v === null || v === undefined ? [] : v),
+        z.array(z.string().trim().min(1).max(80)).max(30)
+    ),
 });
+
+const saveBusinessAssetArgsSchema = z
+    .object({
+        business_plan_id: z.string().uuid('business_plan_id harus berupa UUID valid'),
+        asset_type: z.enum(['portfolio_html', 'proposal_pdf', 'pitch_draft']),
+        title: z.string().min(3),
+        content_body: z.string().optional(),
+        content_json: portfolioContentJsonArgsSchema.optional(),
+    })
+    .superRefine((data, ctx) => {
+        if (data.asset_type === 'portfolio_html') {
+            const hasJson = data.content_json !== undefined;
+            const hasBody =
+                typeof data.content_body === 'string' && data.content_body.trim().length >= 20;
+            if (!hasJson && !hasBody) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['content_json'],
+                    message: 'Untuk portfolio_html, content_json terstruktur wajib diisi',
+                });
+            }
+            return;
+        }
+
+        if (data.content_json !== undefined) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['content_json'],
+                message: 'content_json hanya diperbolehkan untuk asset_type portfolio_html',
+            });
+        }
+
+        if (typeof data.content_body !== 'string' || data.content_body.trim().length < 20) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['content_body'],
+                message: 'Konten draf aset tidak boleh kosong (minimal 20 karakter)',
+            });
+        }
+    });
 
 function requireAdapterFn(context, fnName) {
     if (!context || typeof context[fnName] !== 'function') {
@@ -407,13 +546,13 @@ export function createTier1Tools() {
             },
         },
 
-        // 7. save_business_asset (F5)
+        // 7. save_business_asset (F5 & F2)
         {
             approvalLevel: APPROVAL_LEVELS.AUTO_DRAFT,
             declaration: {
                 name: 'save_business_asset',
                 description:
-                    'Menyimpan draf aset bisnis (portfolio_html, proposal_pdf, atau pitch_draft) ke database dengan status draft agar dapat ditinjau pengguna di Approval Center.',
+                    'Menyimpan draf aset bisnis ke database dengan status draft agar dapat ditinjau pengguna di Approval Center. Untuk portfolio_html wajib mengisi content_json (HTML dirender otomatis oleh server); untuk proposal_pdf dan pitch_draft wajib mengisi content_body.',
                 parameters: {
                     type: Type.OBJECT,
                     properties: {
@@ -433,10 +572,70 @@ export function createTier1Tools() {
                         content_body: {
                             type: Type.STRING,
                             description:
-                                'Isi lengkap draf aset (kode HTML lengkap untuk portfolio_html, teks terstruktur untuk proposal_pdf, atau naskah email untuk pitch_draft)',
+                                'Isi lengkap draf untuk proposal_pdf (teks terstruktur) atau pitch_draft (naskah email). Kosongkan untuk portfolio_html jika sudah mengisi content_json.',
+                        },
+                        content_json: {
+                            type: Type.OBJECT,
+                            description:
+                                'Data terstruktur WAJIB untuk asset_type portfolio_html. Jangan isi untuk proposal_pdf atau pitch_draft.',
+                            properties: {
+                                name: { type: Type.STRING, description: 'Nama asli pemilik portofolio' },
+                                role: { type: Type.STRING, description: 'Peran atau profesi singkat' },
+                                photo: { type: Type.STRING, description: 'URL https:// foto profil dari profil user, atau "" jika belum ada' },
+                                email: { type: Type.STRING, description: 'Email publik dari profil user, atau "" jika belum ada' },
+                                headline: { type: Type.STRING, description: 'Satu kalimat ringkas proposisi nilai' },
+                                about: { type: Type.STRING, description: 'Deskripsi singkat latar belakang & cara kerja' },
+                                contacts: {
+                                    type: Type.ARRAY,
+                                    description: 'Kontak publik terverifikasi (https:// atau mailto:)',
+                                    items: {
+                                        type: Type.OBJECT,
+                                        properties: {
+                                            label: { type: Type.STRING },
+                                            url: { type: Type.STRING },
+                                        },
+                                        required: ['label', 'url'],
+                                    },
+                                },
+                                projects: {
+                                    type: Type.ARRAY,
+                                    description: 'Daftar proyek nyata dari profil user',
+                                    items: {
+                                        type: Type.OBJECT,
+                                        properties: {
+                                            title: { type: Type.STRING },
+                                            role: { type: Type.STRING },
+                                            year: { type: Type.STRING },
+                                            image: { type: Type.STRING },
+                                            link: { type: Type.STRING },
+                                            description: { type: Type.STRING },
+                                        },
+                                        required: ['title'],
+                                    },
+                                },
+                                services: {
+                                    type: Type.ARRAY,
+                                    description: 'Daftar layanan & harga dari rencana bisnis',
+                                    items: {
+                                        type: Type.OBJECT,
+                                        properties: {
+                                            name: { type: Type.STRING },
+                                            detail: { type: Type.STRING },
+                                            price: { type: Type.STRING },
+                                        },
+                                        required: ['name'],
+                                    },
+                                },
+                                skills: {
+                                    type: Type.ARRAY,
+                                    items: { type: Type.STRING },
+                                    description: 'Daftar keahlian nyata pengguna',
+                                },
+                            },
+                            required: ['name', 'role', 'photo', 'email', 'headline', 'about', 'contacts', 'projects', 'services', 'skills'],
                         },
                     },
-                    required: ['business_plan_id', 'asset_type', 'title', 'content_body'],
+                    required: ['business_plan_id', 'asset_type', 'title'],
                 },
             },
             handler: async (args, context) => {
