@@ -441,25 +441,3 @@ BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.agent_activity_logs;
   END IF;
 END $$;
-
--- ----------------------------------------------------------------------------
--- 7. SUPABASE STORAGE BUCKETS (Proposals Private & Portfolios Public)
--- ----------------------------------------------------------------------------
-INSERT INTO storage.buckets (id, name, public)
-VALUES
-  ('proposals', 'proposals', false),
-  ('portfolios', 'portfolios', true)
-ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public;
-
--- Portofolio publik dapat dilihat siapa saja melalui published_url
-DROP POLICY IF EXISTS "portfolios_public_read" ON storage.objects;
-CREATE POLICY "portfolios_public_read" ON storage.objects
-  FOR SELECT USING (bucket_id = 'portfolios');
-
--- Proposal PDF private hanya dapat diakses oleh pemilik foldernya (<user_id>/filename.pdf)
-DROP POLICY IF EXISTS "proposals_owner_read" ON storage.objects;
-CREATE POLICY "proposals_owner_read" ON storage.objects
-  FOR SELECT USING (
-    bucket_id = 'proposals'
-    AND auth.uid()::text = (storage.foldername(name))[1]
-  );

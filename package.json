@@ -1,0 +1,9 @@
+
+{
+  "name": "skillbridge",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "ai-agent"
+  ]
+}
