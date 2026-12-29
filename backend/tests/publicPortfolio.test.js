@@ -1,13 +1,17 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { createPublicRouter } from '../src/routes/publicRoutes.js';
+import {
+    createPublicPortfolioSlugRouter,
+    createPublicRouter,
+} from '../src/routes/publicRoutes.js';
 import { createAssetService } from '../src/services/assetService.js';
 import { createExecutionService } from '../src/services/executionService.js';
 
-function startTestServer(router) {
+function startTestServer(router, slugRouter = null) {
     const app = express();
     app.use('/api/public', router);
+    if (slugRouter) app.use('/portofolio', slugRouter);
     app.use((err, _req, res, _next) => {
         res.status(err.statusCode || 500).json({
             success: false,
@@ -115,6 +119,46 @@ describe('Public Portfolio Viewer & Sandbox Headers', () => {
         assert.equal(response.status, 400);
     });
 
+    it('menampilkan portofolio melalui URL pendek ber-slug nama pemilik', async () => {
+        const publishedAsset = {
+            id: assetId,
+            title: 'Portofolio Achmad Hafidzar',
+            asset_type: 'portfolio_html',
+            status: 'published',
+            version_number: 1,
+            content_body: '<h1>Achmad Hafidzar</h1>',
+        };
+        let queriedSlug = null;
+        const mockDb = {
+            from() {
+                const builder = {
+                    select() { return builder; },
+                    eq(column, value) {
+                        if (column === 'public_slug') queriedSlug = value;
+                        return builder;
+                    },
+                    maybeSingle() {
+                        return Promise.resolve({ data: publishedAsset, error: null });
+                    },
+                };
+                return builder;
+            },
+        };
+        const assetSvc = createAssetService({ db: mockDb });
+        const { server, baseUrl } = await startTestServer(
+            createPublicRouter({ assetSvc }),
+            createPublicPortfolioSlugRouter({ assetSvc })
+        );
+        activeServer = server;
+
+        const response = await fetch(`${baseUrl}/portofolio/achmad-hafidzar-16509f581828`);
+        const html = await response.text();
+
+        assert.equal(response.status, 200);
+        assert.equal(queriedSlug, 'achmad-hafidzar-16509f581828');
+        assert.ok(html.includes('Achmad Hafidzar'));
+    });
+
     it('executePublishPortfolio menyimpan viewerUrl sebagai public_url tanpa storage_public_url', async () => {
         const htmlAsset = {
             id: assetId,
@@ -175,7 +219,7 @@ describe('Public Portfolio Viewer & Sandbox Headers', () => {
         });
 
         const result = await execSvc.executePublishPortfolio({
-            user: { id: 'user-demo-123', is_demo: true },
+            user: { id: 'user-demo-123', name: 'User Demo', is_demo: true },
             verifiedApproval: {
                 approval: {
                     id: '33333333-3333-4333-8333-333333333333',
@@ -189,7 +233,7 @@ describe('Public Portfolio Viewer & Sandbox Headers', () => {
             publicBaseUrl: 'http://localhost:5000',
         });
 
-        const expectedViewerUrl = `http://localhost:5000/api/public/portfolios/${assetId}`;
+        const expectedViewerUrl = `http://localhost:5000/portofolio/user-demo-16509f581828`;
         assert.equal(result.published.public_url, expectedViewerUrl);
         assert.equal('storage_public_url' in result.published, false);
         assert.notEqual(result.published.public_url, rawStorageUrl);

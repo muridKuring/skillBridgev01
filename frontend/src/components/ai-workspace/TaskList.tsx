@@ -17,6 +17,7 @@ export default function TaskList({ tasks, onToggle }: TaskListProps) {
   return (
     <Card
       title="Daftar Tugas"
+      tone="yellow"
       eyebrowInline
       index={3}
       badge={

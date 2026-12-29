@@ -10,6 +10,20 @@ import {
 } from './approvalGuard.js';
 import { recordActivityLog } from './activityLogService.js';
 
+function createPublicPortfolioSlug(userName, assetId) {
+    const nameSlug = String(userName ?? '')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 32)
+        .replace(/-+$/g, '');
+    const assetToken = String(assetId).replace(/-/g, '').slice(0, 12).toLowerCase();
+
+    return `${nameSlug || 'portfolio'}-${assetToken}`;
+}
+
 export function createExecutionService({
     db = supabaseAdmin,
     pdfSvc = createPdfService(),
@@ -411,15 +425,17 @@ export function createExecutionService({
             const normalizedBaseUrl = publicBaseUrl
                 ? String(publicBaseUrl).replace(/\/+$/, '')
                 : null;
+            const publicSlug = createPublicPortfolioSlug(user.name, asset.id);
             const viewerUrl = normalizedBaseUrl
-                ? `${normalizedBaseUrl}/api/public/portfolios/${asset.id}`
-                : `/api/public/portfolios/${asset.id}`;
+                ? `${normalizedBaseUrl}/portofolio/${publicSlug}`
+                : `/portofolio/${publicSlug}`;
 
             const { data: updatedAsset, error: assetUpdateErr } = await db
                 .from('business_assets')
                 .update({
                     status: 'published',
                     file_url: viewerUrl,
+                    public_slug: publicSlug,
                 })
                 .eq('id', asset.id)
                 .eq('user_id', user.id)

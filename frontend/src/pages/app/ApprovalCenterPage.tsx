@@ -10,6 +10,7 @@ import ExecutionCard from '../../components/approval/ExecutionCard';
 import ExecutionResultList from '../../components/approval/ExecutionResultList';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import ApprovalModal from '../../components/ui/ApprovalModal';
+import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icons';
@@ -227,7 +228,37 @@ export default function ApprovalCenterPage() {
   const pendingDecisionCount = ap.pendingDecisionItems.length;
   const readyCount = ap.readyToExecuteItems.length;
   const quotaFull = ap.quota.sent >= ap.quota.limit;
+  const quotaUsagePercent =
+    ap.quota.limit > 0
+      ? Math.min(100, (ap.quota.sent / ap.quota.limit) * 100)
+      : 0;
   const icon = <Icon name="shield" className="h-6 w-6 text-slate-950" />;
+  const summaryItems = [
+    {
+      href: '#approval-pending',
+      step: '01',
+      label: 'Menunggu keputusan',
+      value: pendingDecisionCount,
+      detail: 'Perlu ditinjau',
+      tone: 'bg-[#FFF7CC]',
+    },
+    {
+      href: '#approval-ready',
+      step: '02',
+      label: 'Siap dieksekusi',
+      value: readyCount,
+      detail: 'Sudah disetujui',
+      tone: 'bg-[#EAF3FF]',
+    },
+    {
+      href: '#approval-history',
+      step: '03',
+      label: 'Riwayat & selesai',
+      value: ap.historyItems.length,
+      detail: 'Keputusan terdahulu',
+      tone: 'bg-[#FAF6EE]',
+    },
+  ];
 
   const busyDecisionFor = (id: string): ApprovalDecisionAction | null => {
     if (!ap.busy || ap.busy.id !== id) return null;
@@ -298,7 +329,7 @@ export default function ApprovalCenterPage() {
       subtitle={
         ap.loading
           ? 'Memuat antrean persetujuan...'
-          : `${pendingDecisionCount} menunggu keputusan · ${readyCount} siap dieksekusi · Tingkat 1 otomatis, Tingkat 2 & 3 perlu izin.`
+          : 'Kelola keputusan, eksekusi, dan riwayat persetujuan.'
       }
     >
       {ap.loading ? (
@@ -324,39 +355,76 @@ export default function ApprovalCenterPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className={`${CARD} p-4`}>
-              <p className="text-xs font-bold text-slate-600">
-                Menunggu Keputusan
-              </p>
-              <p className="mt-1 text-2xl font-extrabold text-slate-950">
-                {pendingDecisionCount}
-              </p>
-            </div>
-            <div className={`${CARD} p-4`}>
-              <p className="text-xs font-bold text-slate-600">Siap Dieksekusi</p>
-              <p className="mt-1 text-2xl font-extrabold text-slate-950">
-                {readyCount}
-              </p>
-            </div>
-            <div className={`${CARD} p-4`}>
-              <p className="text-xs font-bold text-slate-600">
-                Riwayat &amp; Selesai
-              </p>
-              <p className="mt-1 text-2xl font-extrabold text-slate-950">
-                {ap.historyItems.length}
-              </p>
-            </div>
-            <div className={`${CARD} p-4`}>
-              <p className="text-xs font-bold text-slate-600">
-                Kuota Email Hari Ini (UTC)
-              </p>
-              <p
-                className={`mt-1 text-2xl font-extrabold ${
-                  quotaFull ? 'text-red-700' : 'text-slate-950'
-                }`}
+          <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+            {summaryItems.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className={`${CARD} ${item.tone} group p-4 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] focus-visible:ring-offset-2`}
               >
-                {ap.quota.sent}/{ap.quota.limit}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[10px] font-bold tracking-widest text-slate-600">
+                      {item.step} / ANTREAN
+                    </span>
+                    <p className="mt-1 text-sm font-extrabold text-slate-950">
+                      {item.label}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">{item.detail}</p>
+                  </div>
+                  <span className="text-3xl font-extrabold leading-none text-slate-950">
+                    {item.value}
+                  </span>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-slate-950 underline decoration-slate-400 underline-offset-4 group-hover:decoration-slate-950">
+                  Lihat bagian <span aria-hidden="true">↓</span>
+                </span>
+              </a>
+            ))}
+
+            <div
+              className={`${CARD} flex flex-col justify-between bg-white p-4`}
+              aria-label={`Kuota email hari ini: ${ap.quota.sent} dari ${ap.quota.limit}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="font-mono text-[10px] font-bold tracking-widest text-slate-600">
+                    KUOTA HARIAN
+                  </span>
+                  <p className="mt-1 text-sm font-extrabold text-slate-950">
+                    Email (UTC)
+                  </p>
+                </div>
+                <p
+                  className={`text-3xl font-extrabold leading-none ${
+                    quotaFull ? 'text-red-700' : 'text-slate-950'
+                  }`}
+                >
+                  {ap.quota.sent}
+                  <span className="text-base text-slate-500">
+                    /{ap.quota.limit}
+                  </span>
+                </p>
+              </div>
+              <div
+                className="mt-4 h-2.5 overflow-hidden rounded-full border border-slate-900 bg-[#FAF6EE]"
+                role="progressbar"
+                aria-label="Penggunaan kuota email"
+                aria-valuemin={0}
+                aria-valuemax={ap.quota.limit}
+                aria-valuenow={Math.min(ap.quota.sent, ap.quota.limit)}
+              >
+                <div
+                  className={`h-full ${
+                    quotaFull ? 'bg-[#FF2D20]' : 'bg-[#0A84FF]'
+                  }`}
+                  style={{ width: `${quotaUsagePercent}%` }}
+                />
+              </div>
+              <p className="mt-2 text-[11px] text-slate-600">
+                {quotaFull
+                  ? 'Batas tercapai. Coba kembali setelah 00:00 UTC.'
+                  : `${Math.max(0, ap.quota.limit - ap.quota.sent)} email tersisa hari ini.`}
               </p>
             </div>
           </div>
@@ -463,13 +531,32 @@ export default function ApprovalCenterPage() {
           )}
 
           {/* Tahap 1: Menunggu Keputusan */}
-          <section aria-labelledby="heading-menunggu" className="space-y-3">
-            <h2
-              id="heading-menunggu"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              1. Menunggu Keputusan ({pendingDecisionCount})
-            </h2>
+          <section
+            id="approval-pending"
+            aria-labelledby="heading-menunggu"
+            className="scroll-mt-6 space-y-3"
+          >
+            <header className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-[#FFD600] font-mono text-xs font-extrabold text-slate-950 shadow-[2px_2px_0px_#0f172a]">
+                  01
+                </span>
+                <div>
+                  <h2
+                    id="heading-menunggu"
+                    className="text-lg font-extrabold tracking-tight text-slate-950"
+                  >
+                    Menunggu Keputusan
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    Tinjau isi dan tentukan langkah untuk setiap pengajuan.
+                  </p>
+                </div>
+              </div>
+              <Badge tone={pendingDecisionCount ? 'yellow' : 'neutral'}>
+                {pendingDecisionCount} item
+              </Badge>
+            </header>
             {pendingDecisionCount === 0 ? (
               <div className={CARD}>
                 <EmptyState
@@ -483,14 +570,14 @@ export default function ApprovalCenterPage() {
                 />
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 lg:grid-cols-2">
                 {ap.pendingDecisionItems.map((item, i) => (
                   <div
                     key={item.request.id}
                     className={
                       pendingDecisionCount === 1 ||
                       item.request.action_type === 'send_pitch_email'
-                        ? 'md:col-span-2'
+                        ? 'lg:col-span-2'
                         : undefined
                     }
                   >
@@ -511,30 +598,48 @@ export default function ApprovalCenterPage() {
           </section>
 
           {/* Tahap 2: Siap Dieksekusi */}
-          <section aria-labelledby="heading-eksekusi" className="space-y-3">
-            <h2
-              id="heading-eksekusi"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              2. Siap Dieksekusi ({readyCount})
-            </h2>
+          <section
+            id="approval-ready"
+            aria-labelledby="heading-eksekusi"
+            className="scroll-mt-6 space-y-3"
+          >
+            <header className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-[#0A84FF] font-mono text-xs font-extrabold text-white shadow-[2px_2px_0px_#0f172a]">
+                  02
+                </span>
+                <div>
+                  <h2
+                    id="heading-eksekusi"
+                    className="text-lg font-extrabold tracking-tight text-slate-950"
+                  >
+                    Siap Dieksekusi
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    Jalankan aksi eksternal yang sudah mendapat persetujuan.
+                  </p>
+                </div>
+              </div>
+              <Badge tone={readyCount ? 'blue' : 'neutral'}>
+                {readyCount} item
+              </Badge>
+            </header>
             {readyCount === 0 ? (
-              <div className={`${CARD} p-5`}>
-                <p className="text-sm text-slate-600">
-                  Belum ada aksi yang menunggu dijalankan. Setelah kamu
-                  menyetujui pengajuan ekspor, publikasi, atau email di atas,
-                  tombol eksekusi akan muncul di sini.
-                </p>
+              <div className={CARD}>
+                <EmptyState
+                  title="Belum ada aksi untuk dijalankan"
+                  description="Aksi yang sudah disetujui akan muncul di sini agar bisa kamu eksekusi."
+                />
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 lg:grid-cols-2">
                 {ap.readyToExecuteItems.map((item, i) => (
                   <div
                     key={item.request.id}
                     className={
                       readyCount === 1 ||
                       item.request.action_type === 'send_pitch_email'
-                        ? 'md:col-span-2'
+                        ? 'lg:col-span-2'
                         : undefined
                     }
                   >
@@ -558,13 +663,30 @@ export default function ApprovalCenterPage() {
           </section>
 
           {/* Tahap 3: Riwayat & Selesai */}
-          <section aria-labelledby="heading-riwayat" className="space-y-3">
-            <h2
-              id="heading-riwayat"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              3. Riwayat &amp; Selesai ({ap.historyItems.length})
-            </h2>
+          <section
+            id="approval-history"
+            aria-labelledby="heading-riwayat"
+            className="scroll-mt-6 space-y-3"
+          >
+            <header className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-[#FAF6EE] font-mono text-xs font-extrabold text-slate-950 shadow-[2px_2px_0px_#0f172a]">
+                  03
+                </span>
+                <div>
+                  <h2
+                    id="heading-riwayat"
+                    className="text-lg font-extrabold tracking-tight text-slate-950"
+                  >
+                    Riwayat &amp; Selesai
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    Lihat keputusan sebelumnya dan hasil setiap eksekusi.
+                  </p>
+                </div>
+              </div>
+              <Badge>{ap.historyItems.length} item</Badge>
+            </header>
             <ExecutionResultList
               items={ap.historyItems}
               downloadingAssetId={downloadingAssetId}

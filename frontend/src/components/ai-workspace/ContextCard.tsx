@@ -33,7 +33,7 @@ export default function ContextCard({
   const pct = total > 0 ? (done / total) * 100 : 0;
 
   return (
-    <Card title="Konteks" eyebrowInline index={2}>
+    <Card title="Konteks" tone="blue" eyebrowInline index={2}>
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"

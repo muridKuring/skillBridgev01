@@ -18,22 +18,36 @@ export function createPublicController({
     const viewPublishedPortfolio = asyncHandler(async (req, res) => {
         const { assetId } = req.validated?.params ?? req.params;
         const asset = await assetSvc.getPublishedPortfolioById(assetId);
-        const htmlString = pdfSvc
-            .renderHtmlExportBuffer({ asset })
-            .toString('utf-8');
+        return sendPortfolio(res, asset, pdfSvc);
+    });
 
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Content-Security-Policy', PORTFOLIO_VIEWER_CSP);
-        res.setHeader('Referrer-Policy', 'no-referrer');
-        res.setHeader('Cache-Control', 'public, max-age=300');
-
-        return res.status(200).send(htmlString);
+    const viewPublishedPortfolioBySlug = asyncHandler(async (req, res) => {
+        const { slug } = req.validated?.params ?? req.params;
+        const asset = await assetSvc.getPublishedPortfolioBySlug(slug);
+        return sendPortfolio(res, asset, pdfSvc);
     });
 
     return {
         viewPublishedPortfolio,
+        viewPublishedPortfolioBySlug,
     };
 }
 
-export const { viewPublishedPortfolio } = createPublicController();
+function sendPortfolio(res, asset, pdfSvc) {
+    const htmlString = pdfSvc
+        .renderHtmlExportBuffer({ asset })
+        .toString('utf-8');
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', PORTFOLIO_VIEWER_CSP);
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+
+    return res.status(200).send(htmlString);
+}
+
+export const {
+    viewPublishedPortfolio,
+    viewPublishedPortfolioBySlug,
+} = createPublicController();

@@ -21,7 +21,6 @@ export default function WhyReasoningModal({ open, onClose, title, reasons, badge
       open={open}
       onClose={onClose}
       title={title}
-      scrollMode="overlay"
       compactMobile
       footer={
         <>

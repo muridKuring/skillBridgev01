@@ -125,7 +125,6 @@ interface AssetCardProps {
     onSubmitExport: (asset: BusinessAssetDTO) => void;
     onSubmitPublish: (asset: BusinessAssetDTO) => void;
     onOpenPitchSubmit: (asset: BusinessAssetDTO) => void;
-    onSubmitExportAndPublish?: (asset: BusinessAssetDTO) => void;
 }
 
 export default function AssetCard({
@@ -145,7 +144,6 @@ export default function AssetCard({
     onSubmitExport,
     onSubmitPublish,
     onOpenPitchSubmit,
-    onSubmitExportAndPublish,
 }: AssetCardProps) {
     const editLocked = isAssetEditLocked(asset.status);
     const allowAiRevision = canReviseAssetWithAi(asset.status);
@@ -189,8 +187,6 @@ export default function AssetCard({
     const publishNeeded = isPortfolio && publishState === 'none';
     const hasMissingPortfolioAction =
         isPortfolio && (exportNeeded || publishNeeded);
-    const bundleKey = `${asset.id}:export_and_publish`;
-
     const hasApprovedUnexecutedPortfolioAction =
         isPortfolio &&
         pendingActions.length === 0 &&
@@ -207,48 +203,43 @@ export default function AssetCard({
         submittingActionKey !== null &&
         submittingActionKey.startsWith(`${asset.id}:`);
         
-    const renderPortfolioSubmitButton = (primary: boolean) => {
-        if (exportNeeded && publishNeeded) {
-            return (
+    const renderPortfolioSubmitButtons = () => (
+        <>
+            {exportNeeded && (
                 <Button
-                    variant={primary ? 'primary' : undefined}
-                    loading={submittingActionKey === bundleKey}
-                    disabled={cardBusySubmitting}
-                    onClick={() =>
-                        onSubmitExportAndPublish
-                            ? onSubmitExportAndPublish(asset)
-                            : onSubmitPublish(asset)
-                    }
-                >
-                    Ajukan Ekspor &amp; Publikasi →
-                </Button>
-            );
-        }
-        if (exportNeeded) {
-            return (
-                <Button
-                    variant={primary ? 'primary' : undefined}
                     loading={submittingActionKey === exportKey}
                     disabled={exportPending || cardBusySubmitting}
                     onClick={() => onSubmitExport(asset)}
                 >
                     Ajukan Ekspor HTML →
                 </Button>
-            );
-        }
-        if (publishNeeded) {
-            return (
+            )}
+            {publishNeeded && (
                 <Button
-                    variant={primary ? 'primary' : undefined}
+                    variant="primary"
                     loading={submittingActionKey === publishKey}
                     disabled={publishPending || cardBusySubmitting}
                     onClick={() => onSubmitPublish(asset)}
                 >
-                    Ajukan Publikasi →
+                    Ajukan Publikasi Portofolio →
                 </Button>
-            );
-        }
-        return null;
+            )}
+        </>
+    );
+
+    const portfolioActionStatusLabel = (
+        action: 'export' | 'publish',
+        state: PortfolioActionState,
+    ) => {
+        const actionLabel = action === 'export' ? 'Ekspor HTML' : 'Publikasi Portofolio';
+        const stateLabel = {
+            none: 'Belum Diajukan',
+            pending: 'Diajukan',
+            approved: 'Disetujui',
+            completed: action === 'export' ? 'Selesai' : 'Terpublikasi',
+        }[state];
+
+        return `${actionLabel} ${stateLabel} ✓`;
     };
 
     const htmlMeta = isPortfolio ? getHtmlSummary(asset.content_body) : null;
@@ -442,7 +433,7 @@ export default function AssetCard({
                             Revisi dengan AI →
                         </Button>
                         {hasMissingPortfolioAction &&
-                            renderPortfolioSubmitButton(false)}
+                            renderPortfolioSubmitButtons()}
                         <Button
                             loading={revising}
                             disabled={revising || cardBusySubmitting}
@@ -471,40 +462,28 @@ export default function AssetCard({
                     <div className="space-y-2.5">
                         {isPortfolio ? (
                             hasMissingPortfolioAction ? (
-                                exportNeeded && publishNeeded ? (
-                                    <div className="space-y-2">
-                                        {renderPortfolioSubmitButton(true)}
-                                        <p className="text-[11px] leading-snug text-slate-600">
-                                            Mengirim 2 pengajuan sekaligus: Ekspor HTML (Tingkat 2) dan Publikasi Portofolio (Tingkat 3).
-                                        </p>
-                                        <Button
-                                            disabled={editLocked || cardBusySubmitting}
-                                            onClick={() => onEdit(asset)}
-                                        >
-                                            Edit
-                                        </Button>
-                                    </div>
-                                ) : (
-                                    <div className="grid grid-cols-2 gap-2.5">
-                                        <Button
-                                            disabled={editLocked || cardBusySubmitting}
-                                            onClick={() => onEdit(asset)}
-                                        >
-                                            Edit
-                                        </Button>
-                                        {renderPortfolioSubmitButton(true)}
-                                    </div>
-                                )
-                            ) : (
-                                <div className="grid grid-cols-2 gap-2.5">
+                                <div className="space-y-2">
                                     <Button
                                         disabled={editLocked || cardBusySubmitting}
                                         onClick={() => onEdit(asset)}
                                     >
                                         Edit
                                     </Button>
+                                    {renderPortfolioSubmitButtons()}
+                                </div>
+                            ) : (
+                                <div className="space-y-2">
+                                    <Button
+                                        disabled={editLocked || cardBusySubmitting}
+                                        onClick={() => onEdit(asset)}
+                                    >
+                                        Edit
+                                    </Button>
+                                    <Button disabled>
+                                        {portfolioActionStatusLabel('export', exportState)}
+                                    </Button>
                                     <Button variant="primary" disabled>
-                                        Ekspor &amp; Publikasi Diajukan ✓
+                                        {portfolioActionStatusLabel('publish', publishState)}
                                     </Button>
                                 </div>
                             )

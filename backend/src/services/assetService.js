@@ -368,6 +368,36 @@ export function createAssetService({
         return asset;
     }
 
+    async function getPublishedPortfolioBySlug(slug) {
+        const { data: asset, error } = await db
+            .from('business_assets')
+            .select('id, title, asset_type, status, version_number, content_body, file_url, updated_at')
+            .eq('public_slug', slug)
+            .eq('asset_type', 'portfolio_html')
+            .eq('status', 'published')
+            .maybeSingle();
+
+        if (error) {
+            throw new AppError('Gagal mengambil halaman portofolio publik', {
+                statusCode: 500,
+                code: 'PUBLIC_PORTFOLIO_FETCH_ERROR',
+                details: error.message,
+            });
+        }
+
+        if (!asset) {
+            throw new AppError(
+                'Halaman portofolio publik tidak ditemukan atau belum dipublikasikan',
+                {
+                    statusCode: 404,
+                    code: 'PUBLISHED_PORTFOLIO_NOT_FOUND',
+                }
+            );
+        }
+
+        return asset;
+    }
+
     async function getAssetDownloadUrl(userId, assetId) {
         const asset = await getAssetById(userId, assetId);
 
@@ -453,6 +483,7 @@ export function createAssetService({
         listAssetVersions,
         createAssetRevision,
         getPublishedPortfolioById,
+        getPublishedPortfolioBySlug,
         getAssetDownloadUrl,
     };
 }
