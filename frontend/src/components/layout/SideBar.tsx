@@ -68,7 +68,7 @@ export default function Sidebar({ collapsed, pending, onToggle, onNavigate, mobi
       {/* Logo + tombol collapse */}
       <div className={`flex items-center gap-2 pb-3 border-b-2 border-slate-900 ${collapsed ? 'flex-col' : 'justify-between'}`}>
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-9 h-9 shrink-0 rounded-lg bg-[#FFD600] border-2 border-slate-900 flex items-center justify-center">
+          <span className="w-9 h-9 shrink-0 rounded-lg bg-[#FAF6EE] border-2 border-slate-900 flex items-center justify-center">
             <img src={logoS} alt="" aria-hidden="true" className="w-5 h-5" />
           </span>
           {!collapsed && <span className="text-lg font-extrabold tracking-tight text-slate-900 truncate">SkillBridge</span>}

@@ -129,7 +129,6 @@ export default function AssetPreviewPage() {
     createRevision,
     requestDownloadUrl,
     submitAssetApproval,
-    submitPortfolioExportAndPublish,
     reload,
   } = useAssets();
 
@@ -242,11 +241,6 @@ export default function AssetPreviewPage() {
       target_entity_id: asset.id,
       action_type: 'publish_portfolio',
     });
-    showToast(res.message, res.ok ? 'success' : 'error');
-  };
-
-  const handleSubmitExportAndPublish = async (asset: BusinessAssetDTO) => {
-    const res = await submitPortfolioExportAndPublish(asset.id);
     showToast(res.message, res.ok ? 'success' : 'error');
   };
 
@@ -555,7 +549,6 @@ export default function AssetPreviewPage() {
                     latestRevisionNotesByAssetId[asset.id]?.revisionNotes ?? null
                   }
                   onReviseWithAi={handleOpenAiRevision}
-                  onSubmitExportAndPublish={handleSubmitExportAndPublish}
                 />
               ))}
             </div>

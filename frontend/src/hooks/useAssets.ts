@@ -428,100 +428,6 @@ export function useAssets() {
     [assets, pendingApprovalsByAsset, invalidateVersionsCache, approvalCtx],
   );
 
-  const submitPortfolioExportAndPublish = useCallback(
-    async (assetId: string): Promise<{ ok: boolean; message: string }> => {
-      const target = assets?.find((a) => a.id === assetId) ?? null;
-      if (!target || target.asset_type !== 'portfolio_html') {
-        return { ok: false, message: 'Aset portofolio HTML tidak ditemukan.' };
-      }
-      if (target.status === 'revision_requested') {
-        return {
-          ok: false,
-          message:
-            'Aset ini sedang berstatus Perlu Revisi. Selesaikan revisi terlebih dahulu sebelum mengajukan ulang.',
-        };
-      }
-
-      const bundleKey = `${assetId}:export_and_publish`;
-      setSubmittingActionKey(bundleKey);
-      let exportOk = false;
-      let publishOk = false;
-      let exportErr = '';
-      let publishErr = '';
-
-      try {
-        try {
-          await assetService.submitApproval({
-            target_entity_type: 'business_asset',
-            target_entity_id: assetId,
-            action_type: 'export_asset_file',
-            action_metadata: {
-              export_format: 'html',
-            },
-          });
-          exportOk = true;
-        } catch (err) {
-          exportErr = getErrorMessage(
-            err,
-            'Gagal mengajukan Ekspor HTML.',
-          );
-        }
-
-        try {
-          await assetService.submitApproval({
-            target_entity_type: 'business_asset',
-            target_entity_id: assetId,
-            action_type: 'publish_portfolio',
-          });
-          publishOk = true;
-        } catch (err) {
-          publishErr = getErrorMessage(
-            err,
-            'Gagal mengajukan Publikasi Portofolio.',
-          );
-        }
-
-        if (exportOk || publishOk) {
-          const loaded = await assetService.loadContext().catch(() => null);
-          if (aliveRef.current && loaded) {
-            setResult(loaded);
-          }
-          invalidateVersionsCache([assetId]);
-          approvalCtx?.reload();
-        }
-
-        if (exportOk && publishOk) {
-          return {
-            ok: true,
-            message:
-              'Pengajuan Ekspor HTML dan Publikasi Portofolio berhasil dikirim ke Pusat Persetujuan.',
-          };
-        }
-        if (exportOk && !publishOk) {
-          return {
-            ok: false,
-            message: `Ekspor HTML berhasil diajukan, tetapi Publikasi gagal: ${publishErr}`,
-          };
-        }
-        if (!exportOk && publishOk) {
-          return {
-            ok: false,
-            message: `Publikasi Portofolio berhasil diajukan, tetapi Ekspor HTML gagal: ${exportErr}`,
-          };
-        }
-        return {
-          ok: false,
-          message: `Kedua pengajuan gagal dikirim. Ekspor: ${exportErr} · Publikasi: ${publishErr}`,
-        };
-      } finally {
-        if (aliveRef.current) {
-          setSubmittingActionKey(null);
-        }
-      }
-    },
-    [approvalCtx, assets, invalidateVersionsCache],
-  );
-
   const authMissing = !userId;
 
   return {
@@ -550,7 +456,6 @@ export function useAssets() {
     createRevision,
     requestDownloadUrl,
     submitAssetApproval,
-    submitPortfolioExportAndPublish,
     reload,
   };
 } 

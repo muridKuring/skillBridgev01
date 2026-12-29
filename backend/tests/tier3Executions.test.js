@@ -157,10 +157,11 @@ describe('Tier 3 Executions: Publish Portfolio & Send Pitch Email (Tahap 5.3)', 
             },
         });
 
-        const expectedViewerUrl = `/api/public/portfolios/${assetId}`;
+        const expectedViewerUrl = `/portofolio/raka-pratama-222222222222`;
 
         assert.equal(result.asset.status, 'published');
         assert.equal(result.asset.file_url, expectedViewerUrl);
+        assert.equal(assetUpdatePayload.public_slug, 'raka-pratama-222222222222');
         assert.equal(result.published.bucket, 'published-portfolios');
         assert.equal(result.published.storage_path, `${demoUser.id}/${assetId}-v1-170000.html`);
         assert.equal(result.published.public_url, expectedViewerUrl);

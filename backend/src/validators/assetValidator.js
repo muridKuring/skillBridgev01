@@ -5,6 +5,14 @@ export const assetIdParamSchema = z.object({
     assetId: z.string().uuid('Parameter assetId harus berupa UUID valid'),
 });
 
+export const publicPortfolioSlugParamSchema = z.object({
+    slug: z
+        .string()
+        .min(1)
+        .max(80)
+        .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug portofolio tidak valid'),
+});
+
 export const listAssetsQuerySchema = z.object({
     business_plan_id: z.string().uuid().optional(),
     current_only: z

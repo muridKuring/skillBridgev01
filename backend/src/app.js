@@ -14,7 +14,9 @@ import planRoutes from './routes/planRoutes.js';
 import assetRoutes from './routes/assetRoutes.js';
 import approvalRoutes from './routes/approvalRoutes.js';
 import executionRoutes from './routes/executionRoutes.js';
-import publicRoutes from './routes/publicRoutes.js';
+import publicRoutes, {
+  createPublicPortfolioSlugRouter,
+} from './routes/publicRoutes.js';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
 import { sendSuccess } from './utils/apiResponse.js';
 
@@ -69,6 +71,7 @@ app.use('/api/executions', executionRoutes);
 
 // 9. Public Routes
 app.use('/api/public', publicRoutes);
+app.use('/portofolio', createPublicPortfolioSlugRouter());
 
 // 10. 404 & Centralized Error Handler (WAJIB paling bawah)
 app.use(notFoundHandler);

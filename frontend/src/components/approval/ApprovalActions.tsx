@@ -31,12 +31,13 @@ export default function ApprovalActions({
           {hint}
         </p>
       )}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         <Button
           variant="primary"
           onClick={onApprove}
           loading={busyDecision === 'approved'}
           disabled={off || approveDisabled}
+          className="w-full"
         >
           Setuju
         </Button>
@@ -44,6 +45,7 @@ export default function ApprovalActions({
           onClick={onRevise}
           loading={busyDecision === 'revision_requested'}
           disabled={off}
+          className="w-full"
         >
           Revisi
         </Button>
@@ -52,6 +54,7 @@ export default function ApprovalActions({
           onClick={onReject}
           loading={busyDecision === 'rejected'}
           disabled={off}
+          className="w-full"
         >
           Tolak
         </Button>

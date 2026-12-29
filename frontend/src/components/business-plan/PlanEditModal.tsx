@@ -349,7 +349,6 @@ export default function PlanEditModal({
             open={open}
             onClose={onClose}
             title={`Edit Detail Rencana v${plan.version_number}`}
-            scrollMode="overlay"
             compactMobile
             footer={
                 <>

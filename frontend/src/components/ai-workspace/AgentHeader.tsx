@@ -24,7 +24,7 @@ interface AgentHeaderProps {
 export default function AgentHeader({ working, onReset }: AgentHeaderProps) {
   return (
     <section
-      className={cn(CARD, 'sb-rise flex flex-wrap items-center gap-3 bg-yellow-400 px-3 py-3 sm:gap-4 sm:px-5 sm:py-4')}
+      className={cn(CARD, 'sb-rise flex flex-wrap items-center gap-3 bg-[#FFD600] px-3 py-3 sm:gap-4 sm:px-5 sm:py-4')}
       style={riseStyle(0)}
     >
       <RobotAvatar />
@@ -50,7 +50,7 @@ export default function AgentHeader({ working, onReset }: AgentHeaderProps) {
           {working ? 'Bekerja…' : 'Siaga'}
         </span>
         <Button
-          className="whitespace-nowrap bg-blue-500 hover:bg-blue-600 hover:text-white"
+          className="whitespace-nowrap bg-[#0A84FF] hover:bg-[#006ACB]"
           size="sm"
           disabled={working}
           onClick={onReset}

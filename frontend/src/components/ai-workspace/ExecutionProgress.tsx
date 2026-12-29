@@ -70,7 +70,7 @@ export default function ExecutionProgress({
   return (
     <section
       aria-label="Progres langkah agen"
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+      className="rounded-xl border-2 border-slate-900 bg-white p-4 shadow-[3px_3px_0px_#0f172a] sm:p-5"
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -91,7 +91,7 @@ export default function ExecutionProgress({
             aria-expanded={showSteps}
             aria-controls="agent-execution-steps"
             onClick={() => setShowSteps((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
+            className="inline-flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-2.5 py-2 text-xs font-extrabold text-slate-800 shadow-[2px_2px_0px_#0f172a] transition-all hover:-translate-y-0.5 hover:bg-[#FFF7CC] hover:shadow-[3px_3px_0px_#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
           >
             {showSteps ? 'Sembunyikan' : `Lihat langkah (${steps.length})`}
             <span className={showSteps ? 'rotate-180 transition-transform' : 'transition-transform'}>
@@ -136,7 +136,7 @@ export default function ExecutionProgress({
         </ul>
       )}
 
-      <div className="mt-4 border-t border-slate-200 pt-3">
+      <div className="mt-4 border-t-2 border-slate-900 pt-3">
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
             Log Aktivitas Server ({logs.length})
@@ -144,7 +144,7 @@ export default function ExecutionProgress({
           <button
             type="button"
             onClick={() => setShowLogs((prev) => !prev)}
-            className="text-xs font-bold text-slate-700 underline underline-offset-4 hover:text-[#0A84FF]"
+            className="rounded-md border-2 border-slate-900 bg-[#FAF6EE] px-2.5 py-1.5 text-xs font-extrabold text-slate-800 shadow-[2px_2px_0px_#0f172a] transition-colors hover:bg-[#FFF7CC]"
           >
             {showLogs ? 'Sembunyikan' : 'Tampilkan'}
           </button>
@@ -159,15 +159,15 @@ export default function ExecutionProgress({
             )}
 
             {!logsError && loadingLogs && logs.length === 0 && (
-              <p className="text-xs text-slate-600">Memuat riwayat eksekusi dari server…</p>
+              <p className="rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-3 py-2 text-xs text-slate-700">Memuat riwayat eksekusi dari server…</p>
             )}
 
             {!logsError && !loadingLogs && logs.length === 0 && (
-              <p className="text-xs text-slate-600">Belum ada log aktivitas agen dari server.</p>
+              <p className="rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-3 py-2 text-xs text-slate-700">Belum ada log aktivitas agen dari server.</p>
             )}
 
             {logs.length > 0 && (
-              <ul className="mt-1 max-h-56 divide-y divide-slate-200 overflow-y-auto rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-3 py-1">
+              <ul className="mt-1 max-h-56 divide-y divide-slate-300 overflow-y-auto rounded-lg border-2 border-slate-900 bg-[#FAF6EE] px-3 py-1">
                 {logs.map((log) => {
                   const mappedStatus = normalizeStepStatus(log.status);
                   const levelLabel = formatApprovalLevel(log.approval_level);

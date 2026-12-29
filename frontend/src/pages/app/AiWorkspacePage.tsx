@@ -335,7 +335,7 @@ export default function AiWorkspacePage() {
             {ai.activeWorkflow && (
               <div
                 role="status"
-                className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-slate-800"
+                className="rounded-xl border-2 border-slate-900 bg-[#FFF7CC] px-4 py-3 text-xs font-medium text-slate-800 shadow-[3px_3px_0px_#0f172a]"
               >
                 <p className="font-bold text-slate-950">
                   {WORKFLOW_BUSY_LABEL[ai.activeWorkflow]} sedang berjalan…
