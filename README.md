@@ -267,8 +267,8 @@ Alur singkat dengan akun demo (data fiktif):
 
 | Bagian | Penyedia | Catatan |
 | :-- | :-- | :-- |
-| *Frontend* | Vercel | *Root directory* `frontend/`, perintah *build* `npm run build`, keluaran `dist/`. |
-| *Backend* | Render | *Root directory* `backend/`, perintah *start* `npm start`. |
+| *Frontend* | Cloudflare Pages | *Root directory* `frontend/`, perintah *build* `npm run build`, keluaran `dist/`. |
+| *Backend* | Railway | *Root directory* `backend/`, perintah *start* `npm start`. |
 | Basis data dan autentikasi | Supabase | Terapkan migrasi di `backend/supabase/migrations/`. |
 
 Untuk produksi, isi variabel lingkungan di dasbor penyedia hosting (jangan mengunggah berkas `.env`), atur `CORS_ORIGIN` ke alamat frontend, dan arahkan `VITE_API_URL` ke alamat API backend.
