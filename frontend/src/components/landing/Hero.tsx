@@ -7,25 +7,25 @@ import { ArrowRight } from "./icons";
 
 type Deco = {
     x: string;
+    xs?: string;
     y?: string;
     ys?: string;
-    b?: string;
     w: number;
     h?: number;
+    wm?: number;
+    hm?: number;
     r: string;
     c: string;
     bw?: number;
-    low?: boolean;
+    desktopOnly?: boolean;
 };
 
 // Balok dekoratif kecil dari desain asli. Posisi dinyatakan dalam persen lebar halaman.
 const decos: Deco[] = [
-    { x: "5.8%", y: "167px", ys: "96px", w: 64, r: "10.49deg", c: "#0095ff", bw: 2 },
-    { x: "88%", y: "141px", ys: "92px", w: 48, r: "-54.12deg", c: "#0091ff" },
-    { x: "91%", y: "190px", ys: "132px", w: 48, r: "-34.44deg", c: "#ffe500" },
-    { x: "17%", b: "86px", w: 67, r: "-140.74deg", c: "#ffe500", low: true },
-    { x: "27%", b: "70px", w: 42, r: "173.85deg", c: "#0091ff", low: true },
-    { x: "66%", b: "64px", w: 86, h: 36, r: "173.85deg", c: "#0091ff", low: true },
+    { x: "5.8%", xs: "6%", y: "167px", ys: "120px", w: 64, r: "10.49deg", c: "#0095ff", bw: 2 },
+    { x: "88%", xs: "88%", y: "141px", ys: "120px", w: 48, r: "-54.12deg", c: "#0091ff" },
+    { x: "91%", xs: "94%", y: "190px", ys: "166px", w: 48, wm: 18, hm: 14, r: "-34.44deg", c: "#ffe500" },
+    { x: "74%", y: "128px", w: 32, h: 24, r: "14deg", c: "#ffe500", desktopOnly: true },
 ];
 const heroTitle = "SkillBridge";
 
@@ -90,15 +90,17 @@ export default function Hero() {
                 <span
                     key={i}
                     aria-hidden="true"
-                    className={`deco ${d.low ? "deco-low" : "deco-top"}`}
+                    className={`deco deco-top ${d.desktopOnly ? "deco-desktop-only" : ""}`}
                     style={
                         {
                             "--x": d.x,
+                            "--xs": d.xs,
                             "--y": d.y,
                             "--ys": d.ys,
-                            "--b": d.b,
                             "--w": `${d.w}px`,
                             "--h": d.h ? `${d.h}px` : undefined,
+                            "--wm": d.wm ? `${d.wm}px` : undefined,
+                            "--hm": d.hm ? `${d.hm}px` : undefined,
                             "--r": d.r,
                             "--c": d.c,
                             "--bw": d.bw ? `${d.bw}px` : undefined,
@@ -125,29 +127,32 @@ export default function Hero() {
                         Isi profil skill, lalu biarkan AI Agent meriset pasar dan menyusun paket layanan. Kamu yang
                         menyetujui sebelum Agent bertindak.
                     </p>
-                    {loading ? (
-                        <span
-                            className="btn btn-red"
-                            role="status"
-                            aria-busy="true"
-                            style={{ opacity: 0.75, pointerEvents: "none" }}
-                        >
-                            Memuat...
-                        </span>
-                    ) : (
-                        <Link to={ctaTo} className="btn btn-red">
-                            {ctaLabel}
-                            <ArrowRight />
-                        </Link>
-                    )}
+                    <div className="hero-cta">
+                        <span className="hero-cta-deco" aria-hidden="true" />
+                        {loading ? (
+                            <span
+                                className="btn btn-red"
+                                role="status"
+                                aria-busy="true"
+                                style={{ opacity: 0.75, pointerEvents: "none" }}
+                            >
+                                Memuat...
+                            </span>
+                        ) : (
+                            <Link to={ctaTo} className="btn btn-red">
+                                {ctaLabel}
+                                <ArrowRight />
+                            </Link>
+                        )}
+                    </div>
                 </div>
 
                 <div className="hero-art">
                     <div className="hero-art-frame">
                         <img
-                            src="/assets/6abb627dd265e1f7.png"
-                            width={1280}
-                            height={767}
+                            src="/assets/ilustrasi-landingpage.svg"
+                            width={1020}
+                            height={680}
                             alt="Ilustrasi seorang pelajar membawa laptop menyeberangi jembatan menuju peluang penghasilan"
                             fetchPriority="high"
                         />

@@ -6,7 +6,7 @@ SkillBridge adalah aplikasi web berbasis *AI Agent* yang membantu pelajar SMA/SM
 
 Proyek ini dibuat untuk **Tech League 2026** (Google Developer Group on Campus IPB University), cabang *Software Development*, bertema *"Agentic Era: Human-AI Collaboration in the Digital Economy"*.
 
-## Tautan penting
+## Tautan penting!
 
 | | |
 | :-- | :-- |
